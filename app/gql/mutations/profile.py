@@ -3,6 +3,7 @@ import strawberry
 from strawberry.types import Info
 
 from app.db import async_session_maker
+from app.gql.permissions import commit_or_error
 from app.gql.types import UserProfileInput, UserProfileType, profile_to_type
 from app.models import UserProfile as UserProfileModel
 
@@ -26,7 +27,7 @@ class ProfileMutation:
                 if value is not strawberry.UNSET:
                     setattr(profile, field, value)
 
-            await session.commit()
+            await commit_or_error(session, "Invalid profile data")
             await session.refresh(profile)
 
         return profile_to_type(profile)

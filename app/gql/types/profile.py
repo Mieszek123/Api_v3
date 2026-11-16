@@ -2,6 +2,7 @@ import strawberry
 
 from datetime import date, datetime
 
+from app.gql.types.convert import model_to_type
 from app.models import UserProfile as UserProfileModel
 
 
@@ -29,13 +30,4 @@ class UserProfileInput:
 
 
 def profile_to_type(profile: UserProfileModel) -> UserProfileType:
-    return UserProfileType(
-        username=profile.username,
-        first_name=profile.first_name,
-        last_name=profile.last_name,
-        phone=profile.phone,
-        birth_date=profile.birth_date,
-        description=profile.description,
-        profile_picture_url=profile.profile_picture_url,
-        updated_at=profile.updated_at,
-    )
+    return model_to_type(UserProfileType, profile)

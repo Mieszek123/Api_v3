@@ -5,7 +5,7 @@ from sqlalchemy import delete
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.permissions import require_superuser
+from app.gql.permissions import commit_or_error, require_superuser
 from app.models import UserRole as UserRoleModel
 
 
@@ -17,7 +17,7 @@ class RolesMutation:
 
         async with async_session_maker() as session:
             session.add(UserRoleModel(user_id=user_id, role_id=role_id))
-            await session.commit()
+            await commit_or_error(session, "User or role not found, or role already assigned")
         return True
 
     @strawberry.mutation

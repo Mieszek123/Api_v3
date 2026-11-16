@@ -6,48 +6,41 @@ from sqlalchemy.orm import selectinload
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.types import UserLoginDataType, UserType, profile_to_type, role_to_type
+from app.gql.types import UserLoginDataType, UserType, model_to_type, profile_to_type, role_to_type
 from app.models import Role as RoleModel, User as UserModel
 
 
-async def get_user_type(user_id: uuid.UUID) -> UserType | None:
-    async with async_session_maker() as session:
-        user = await session.scalar(
-            select(UserModel)
-            .where(UserModel.id == user_id)
-            .options(
-                selectinload(UserModel.profile),
-                selectinload(UserModel.login_data),
-                selectinload(UserModel.roles).selectinload(RoleModel.permissions),
-            )
+async def load_user_types(*where) -> list[UserType]:
+    """Userzy z profilem, login_data i rolami w kilku zapytaniach (selectinload), bez N+1."""
+    query = (
+        select(UserModel)
+        .where(*where)
+        .options(
+            selectinload(UserModel.profile),
+            selectinload(UserModel.login_data),
+            selectinload(UserModel.roles).selectinload(RoleModel.permissions),
         )
-
-    if user is None:
-        return None
-
-    profile = profile_to_type(user.profile) if user.profile else None
-
-    login_data = None
-    if user.login_data:
-        login_data = UserLoginDataType(
-            last_login=user.login_data.last_login,
-            last_failed_login=user.login_data.last_failed_login,
-            last_login_ip=user.login_data.last_login_ip,
-            last_failed_login_ip=user.login_data.last_failed_login_ip,
-            failed_attempts=user.login_data.failed_attempts,
-            locked_until=user.login_data.locked_until,
-        )
-
-    return UserType(
-        id=user.id,
-        email=user.email,
-        is_active=user.is_active,
-        is_verified=user.is_verified,
-        created_at=user.created_at,
-        profile=profile,
-        login_data=login_data,
-        roles=[role_to_type(role) for role in user.roles],
+        .order_by(UserModel.email)
     )
+
+    async with async_session_maker() as session:
+        users = await session.scalars(query)
+
+    return [
+        model_to_type(
+            UserType,
+            user,
+            profile=profile_to_type(user.profile) if user.profile else None,
+            login_data=model_to_type(UserLoginDataType, user.login_data) if user.login_data else None,
+            roles=[role_to_type(role) for role in user.roles],
+        )
+        for user in users
+    ]
+
+
+async def get_user_type(user_id: uuid.UUID) -> UserType | None:
+    users = await load_user_types(UserModel.id == user_id)
+    return users[0] if users else None
 
 
 @strawberry.type

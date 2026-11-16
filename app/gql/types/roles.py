@@ -1,5 +1,6 @@
 import strawberry
 
+from app.gql.types.convert import model_to_type
 from app.models import Role as RoleModel
 
 
@@ -19,12 +20,5 @@ class RoleType:
 
 
 def role_to_type(role: RoleModel) -> RoleType:
-    return RoleType(
-        id=role.id,
-        name=role.name,
-        description=role.description,
-        permissions=[
-            PermissionType(id=p.id, name=p.name, description=p.description)
-            for p in role.permissions
-        ],
-    )
+    permissions = [model_to_type(PermissionType, permission) for permission in role.permissions]
+    return model_to_type(RoleType, role, permissions=permissions)

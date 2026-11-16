@@ -16,9 +16,13 @@ class RolesQuery:
         if info.context["user"] is None:
             raise PermissionError("Not authenticated")
 
+        query = (
+            select(RoleModel)
+            .options(selectinload(RoleModel.permissions))
+            .order_by(RoleModel.id)
+        )
+
         async with async_session_maker() as session:
-            roles = await session.scalars(
-                select(RoleModel).options(selectinload(RoleModel.permissions)).order_by(RoleModel.id)
-            )
+            roles = await session.scalars(query)
 
         return [role_to_type(role) for role in roles]
