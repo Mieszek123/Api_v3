@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.6
+
+- Magidoc: add queryGenerationFactories for UUID, Date, DateTime, Decimal
+
 ## 0.0.5
 
 - Fix Magidoc config: remove unsupported `appDescription` option
