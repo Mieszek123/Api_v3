@@ -8,7 +8,7 @@ export default {
     template: "carbon-multi-page",
     options: {
       appTitle: "Testforge API v3",
-      siteRoot: "/api_v3",
+      siteRoot: "/",
       queryGenerationFactories: {
         UUID: "00000000-0000-4000-8000-000000000001",
         Date: "2026-01-01",

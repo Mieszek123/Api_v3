@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.7
+
+- Magidoc `siteRoot` set to `/` for GitLab Pages unique domain
+
 ## 0.0.6
 
 - Magidoc: add queryGenerationFactories for UUID, Date, DateTime, Decimal
