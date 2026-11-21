@@ -26,4 +26,8 @@ def should_mask_error(error) -> bool:
 
 
 schema = strawberry.Schema(query=Query, mutation=Mutation, extensions=[lambda: MaskErrors(should_mask_error)])
-graphql_router = GraphQLRouter(schema, context_getter=get_context)
+graphql_router = GraphQLRouter(
+    schema,
+    context_getter=get_context,
+    graphql_ide="graphiql",
+)

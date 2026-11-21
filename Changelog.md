@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.4
+
+- GraphQL autodocs in CI: export SDL + Magidoc → GitLab Pages
+- GraphiQL enabled on `/graphql`; `scripts/export_graphql_schema.py`
+
 ## 0.0.3
 
 - Fix Docker image tags in CI (`GL_REGISTRY_URI` / `$CI_REGISTRY_IMAGE`)

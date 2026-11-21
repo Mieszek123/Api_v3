@@ -8,18 +8,22 @@ Backend API for the **egzaminy** / Testforge platform (courses, exams, questions
 
 - GitLab: https://gitlab.com/egzaminy/api_v3
 - Traefik: https://gitlab.com/egzaminy/traefik (`api-testforge` → `http://45.85.146.163:5430`)
+- GraphQL docs (Pages): https://egzaminy.gitlab.io/api_v3/
+- Live GraphiQL: https://api.testforge.pl/graphql
 
 ## Structure
 
 ```
 .
 ├── main.py                 # uvicorn entry: app.app:app
-├── Dockerfile              # image includes app + alembic
+├── Dockerfile              # image includes app + alembic + scripts
 ├── docker-compose.yaml     # local Postgres 17 only
 ├── alembic.ini
 ├── alembic/                # migrations (async env)
+├── magidoc.mjs             # Magidoc static GraphQL docs config
+├── scripts/export_graphql_schema.py
 ├── pyproject.toml / uv.lock
-├── .gitlab-ci.yml          # build → migrate → deploy → cleanup
+├── .gitlab-ci.yml          # build → migrate → deploy → docs → cleanup
 ├── .env.example
 ├── app/
 │   ├── app.py              # FastAPI app, auth routes, GraphQL, CORS
@@ -30,16 +34,17 @@ Backend API for the **egzaminy** / Testforge platform (courses, exams, questions
 │   ├── models/
 │   └── gql/
 ├── test/
-└── docs/schema.svg
+└── docs/schema.svg         # DB diagram (not Magidoc output)
 ```
 
 ## Stack
 
 - Python >= 3.12, uv
-- FastAPI, uvicorn, Strawberry GraphQL (`/graphql`)
+- FastAPI, uvicorn, Strawberry GraphQL (`/graphql` + GraphiQL)
 - fastapi-users (JWT)
 - SQLAlchemy + asyncpg, Alembic
 - Postgres 17
+- Magidoc → GitLab Pages for GraphQL autodocs
 
 ## Local run
 
@@ -48,16 +53,19 @@ Backend API for the **egzaminy** / Testforge platform (courses, exams, questions
 3. `uv sync`
 4. `uv run alembic upgrade head`
 5. `uv run python main.py`
+6. Optional schema export: `uv run python scripts/export_graphql_schema.py`
+7. Optional docs: `npx @magidoc/cli generate` (needs `graphql/schema.graphql`)
 
-## CI/CD (GitLab → Contabo)
+## CI/CD (GitLab → Contabo + Pages)
 
-Stages: **build** → **migrate** → **deploy**; **cleanup** on schedule.
+Stages: **build** → **migrate** → **deploy** → **docs**; **cleanup** on schedule.
 
 | Stage | What |
 |-------|------|
 | build | Docker build/push to GitLab registry (`PORT=5430`) |
 | migrate | SSH: ensure Docker network + Postgres container, `alembic upgrade head` |
 | deploy | SSH: remove legacy `exam-project-api-main` and previous v3, run API on `:5430` on `api_v3_net` |
+| docs | Export GraphQL SDL from image; Magidoc → GitLab Pages (`public/`) |
 | cleanup | Keep newest pipeline per branch; delete older pipelines/artifacts (`GITLAB_TOKEN`) |
 
 Production containers:
@@ -77,6 +85,7 @@ Production containers:
 | `SECRET` | app JWT/secret |
 | `POSTGRES_PASSWORD` | masked; URL-safe preferred |
 | `GITLAB_TOKEN` | for cleanup job (API delete pipelines) |
+| `GL_REGISTRY_URI` | `registry.gitlab.com/egzaminy/api_v3` |
 
 Optional overrides (defaults in `.gitlab-ci.yml`): `POSTGRES_USER` (`app`), `POSTGRES_DB` (`api`), `PORT_EXPOSE` (`5430`).
 

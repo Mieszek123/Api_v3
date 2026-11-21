@@ -53,3 +53,7 @@ htmlcov/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Generated GraphQL docs
+graphql/schema.graphql
+public/

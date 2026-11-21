@@ -32,6 +32,7 @@ stages:
   - build
   - migrate
   - deploy
+  - docs
   - cleanup
 
 build production:
@@ -141,6 +142,56 @@ deploy production:
   variables:
     GIT_STRATEGY: clone
     GIT_SUBMODULE_STRATEGY: none
+
+export graphql schema:
+  stage: docs
+  image: docker:25.0.3
+  only:
+    - main
+  needs:
+    - build production
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - docker pull "$TAG_COMMIT"
+    - mkdir -p graphql
+    - >
+      docker run --rm
+      -e SECRET=export
+      -e DATABASE_URL=postgresql+asyncpg://app:app@localhost:5432/api
+      -e EXPORT_GRAPHQL_STDOUT=1
+      "$TAG_COMMIT"
+      /app/.venv/bin/python scripts/export_graphql_schema.py
+      > graphql/schema.graphql
+    - test -s graphql/schema.graphql
+  artifacts:
+    name: "graphql-schema-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - graphql/schema.graphql
+    expire_in: 30 days
+
+pages:
+  stage: docs
+  image: node:22-bookworm
+  only:
+    - main
+  needs:
+    - export graphql schema
+  script:
+    - test -f graphql/schema.graphql
+    - npm install --global @magidoc/cli@latest
+    - cp docs/schema.svg /tmp/db-schema.svg
+    - magidoc generate
+    - rm -rf public
+    - mv docs public
+    - mkdir -p docs
+    - cp /tmp/db-schema.svg docs/schema.svg
+    - test -f public/index.html
+  artifacts:
+    paths:
+      - public
+      - graphql/schema.graphql
+  variables:
+    GIT_STRATEGY: clone
 
 cleanup pipelines and artifacts:
   image: alpine:latest

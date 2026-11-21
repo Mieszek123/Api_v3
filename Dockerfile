@@ -14,6 +14,7 @@ RUN uv sync --frozen --no-install-project
 COPY main.py ./
 COPY alembic.ini ./
 COPY alembic ./alembic
+COPY scripts ./scripts
 COPY app ./app
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=9 \
