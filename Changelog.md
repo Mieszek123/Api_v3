@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.5
+
+- Fix Magidoc config: remove unsupported `appDescription` option
+
 ## 0.0.4
 
 - GraphQL autodocs in CI: export SDL + Magidoc → GitLab Pages

@@ -8,7 +8,6 @@ export default {
     template: "carbon-multi-page",
     options: {
       appTitle: "Testforge API v3",
-      appDescription: "GraphQL schema documentation for egzaminy/api_v3",
       siteRoot: "/api_v3",
       pages: [
         {
