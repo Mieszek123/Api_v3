@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.3
+
+- Fix Docker image tags in CI (`GL_REGISTRY_URI` / `$CI_REGISTRY_IMAGE`)
+
 ## 0.0.2
 
 - Added Alembic (async) with initial schema migration; removed lifespan `create_all`
