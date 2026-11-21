@@ -58,15 +58,23 @@ Backend API for the **egzaminy** / Testforge platform (courses, exams, questions
 
 ## CI/CD (GitLab → Contabo + Pages)
 
-Stages: **build** → **migrate** → **deploy** → **docs**; **cleanup** on schedule.
+Stages: **build** → **test** → **migrate** → **deploy** → **docs**; **cleanup** on schedule.
 
 | Stage | What |
 |-------|------|
 | build | Docker build/push to GitLab registry (`PORT=5430`) |
+| test | pytest + Alembic upgrade/downgrade against Postgres service (blocks migrate/deploy) |
 | migrate | SSH: ensure Docker network + Postgres container, `alembic upgrade head` |
 | deploy | SSH: remove legacy `exam-project-api-main` and previous v3, run API on `:5430` on `api_v3_net` |
 | docs | Export GraphQL SDL from image; Magidoc → GitLab Pages (`public/`) |
 | cleanup | Keep newest pipeline per branch; delete older pipelines/artifacts (`GITLAB_TOKEN`) |
+
+### Migrations
+
+- Revisions live in `alembic/versions/` as real DDL (`op.create_table`), not `metadata.create_all`
+- Current head: `873df25614ea` (same id as first deploy stamp — already-applied prod DBs stay stamped)
+- New model changes: `uv run alembic revision --autogenerate -m "..."` then review + `upgrade head`
+- Do **not** rotate `SECRET` casually — invalidates all JWTs and reset/verify tokens
 
 Production containers:
 

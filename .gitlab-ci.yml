@@ -30,6 +30,7 @@ workflow:
 
 stages:
   - build
+  - test
   - migrate
   - deploy
   - docs
@@ -52,6 +53,43 @@ build production:
   only:
     - main
 
+test:
+  stage: test
+  image: python:3.12-bookworm
+  only:
+    - main
+  needs: []
+  services:
+    - name: postgres:17
+      alias: postgres
+  variables:
+    POSTGRES_USER: app
+    POSTGRES_PASSWORD: app
+    POSTGRES_DB: postgres
+    SECRET: "test-secret-for-ci-do-not-use-in-prod"
+    DATABASE_URL: "postgresql+asyncpg://app:app@postgres:5432/api_test"
+    TEST_DATABASE_URL: "postgresql+asyncpg://app:app@postgres:5432/api_test"
+    MIGRATE_DATABASE_URL: "postgresql+asyncpg://app:app@postgres:5432/api_migrate"
+    GIT_STRATEGY: clone
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends postgresql-client
+    - |
+      for i in $(seq 1 60); do
+        pg_isready -h postgres -U app && break
+        sleep 1
+      done
+    - PGPASSWORD=app psql -h postgres -U app -d postgres -c "CREATE DATABASE api_test;"
+    - PGPASSWORD=app psql -h postgres -U app -d postgres -c "CREATE DATABASE api_migrate;"
+    - pip install --no-cache-dir uv
+    - uv sync --frozen
+  script:
+    - uv run pytest -q --junitxml=pytest-report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: pytest-report.xml
+    expire_in: 7 days
+
 migrate production:
   stage: migrate
   environment: production
@@ -60,6 +98,7 @@ migrate production:
     - main
   needs:
     - build production
+    - test
   script:
     - apk update && apk add openssh-client
     - mkdir -p ~/.ssh

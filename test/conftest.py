@@ -1,3 +1,5 @@
+import os
+
 import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
@@ -8,8 +10,16 @@ from app.db import get_async_session
 from app.models import Base
 from app.app import app
 
+os.environ.setdefault("SECRET", "test-secret-for-ci")
+os.environ.setdefault(
+    "DATABASE_URL",
+    "postgresql+asyncpg://app:app@localhost:5432/api_test",
+)
 
-TEST_DATABASE_URL = "postgresql+asyncpg://app:app@localhost:5432/api_test"
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+asyncpg://app:app@localhost:5432/api_test",
+)
 
 test_engine = create_async_engine(TEST_DATABASE_URL, echo=False, poolclass=NullPool)
 

@@ -1,5 +1,6 @@
 # Local Postgres only. After up: uv run alembic upgrade head
 # Production DB is created by GitLab CI on Contabo (exam-project-api-v3-db).
+# init-databases.sql creates api_test + api_migrate for pytest (only on first volume init).
 services:
   db:
     image: postgres:17
@@ -11,6 +12,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
 
 volumes:
   pgdata:

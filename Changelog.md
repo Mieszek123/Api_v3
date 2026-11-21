@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.9
+
+- CI `test` stage (pytest + Alembic upgrade/downgrade) before migrate/deploy
+- Initial Alembic revision rewritten as real `op.create_table` DDL (same rev `873df25614ea`)
+- Local compose init creates `api_test` and `api_migrate` databases
+
 ## 0.0.8
 
 - Magidoc `siteRoot` empty string for Pages unique-domain root (SvelteKit)
