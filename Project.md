@@ -8,7 +8,7 @@ Backend API for the **egzaminy** / Testforge platform (courses, exams, questions
 
 - GitLab: https://gitlab.com/egzaminy/api_v3
 - Traefik: https://gitlab.com/egzaminy/traefik (`api-testforge` → `http://45.85.146.163:5430`)
-- GraphQL docs (Pages, private): https://api-v3-cb749f.gitlab.io/
+- GraphQL docs (Pages, **private** — musisz być zalogowany na gitlab.com): https://api-v3-cb749f.gitlab.io/
 - Live GraphiQL: https://api.testforge.pl/graphql
 
 ## Structure

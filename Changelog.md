@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.8
+
+- Magidoc `siteRoot` empty string for Pages unique-domain root (SvelteKit)
+
 ## 0.0.7
 
 - Magidoc `siteRoot` set to `/` for GitLab Pages unique domain
