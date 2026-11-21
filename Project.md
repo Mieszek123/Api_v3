@@ -1,0 +1,87 @@
+# TestforgeApiandDB / api_v3
+
+## Idea
+
+Backend API for the **egzaminy** / Testforge platform (courses, exams, questions, organizations, groups, printing). FastAPI + Strawberry GraphQL + SQLAlchemy, JWT auth via fastapi-users. Schema managed with **Alembic**. Production runs behind Traefik at **`https://api.testforge.pl`** (host port **5430**).
+
+## Source
+
+- GitLab: https://gitlab.com/egzaminy/api_v3
+- Traefik: https://gitlab.com/egzaminy/traefik (`api-testforge` → `http://45.85.146.163:5430`)
+
+## Structure
+
+```
+.
+├── main.py                 # uvicorn entry: app.app:app
+├── Dockerfile              # image includes app + alembic
+├── docker-compose.yaml     # local Postgres 17 only
+├── alembic.ini
+├── alembic/                # migrations (async env)
+├── pyproject.toml / uv.lock
+├── .gitlab-ci.yml          # build → migrate → deploy → cleanup
+├── .env.example
+├── app/
+│   ├── app.py              # FastAPI app, auth routes, GraphQL, CORS
+│   ├── db.py               # async engine / session / User db adapter
+│   ├── users.py            # fastapi-users auth backend
+│   ├── schemas.py
+│   ├── routes.py
+│   ├── models/
+│   └── gql/
+├── test/
+└── docs/schema.svg
+```
+
+## Stack
+
+- Python >= 3.12, uv
+- FastAPI, uvicorn, Strawberry GraphQL (`/graphql`)
+- fastapi-users (JWT)
+- SQLAlchemy + asyncpg, Alembic
+- Postgres 17
+
+## Local run
+
+1. Copy `.env.example` → `.env`
+2. `docker compose up -d` (Postgres)
+3. `uv sync`
+4. `uv run alembic upgrade head`
+5. `uv run python main.py`
+
+## CI/CD (GitLab → Contabo)
+
+Stages: **build** → **migrate** → **deploy**; **cleanup** on schedule.
+
+| Stage | What |
+|-------|------|
+| build | Docker build/push to GitLab registry (`PORT=5430`) |
+| migrate | SSH: ensure Docker network + Postgres container, `alembic upgrade head` |
+| deploy | SSH: remove legacy `exam-project-api-main` and previous v3, run API on `:5430` on `api_v3_net` |
+| cleanup | Keep newest pipeline per branch; delete older pipelines/artifacts (`GITLAB_TOKEN`) |
+
+Production containers:
+
+- `exam-project-api-v3-db` — Postgres 17, volume `exam-project-api-v3-pgdata`, network `api_v3_net` (no host port)
+- `exam-project-api-v3-main` — API, `-p 5430:5430`, same network
+
+`DATABASE_URL` in production: `postgresql+asyncpg://app:<POSTGRES_PASSWORD>@exam-project-api-v3-db:5432/api`
+
+### Required GitLab CI/CD variables (`egzaminy/api_v3`)
+
+| Variable | Notes |
+|----------|--------|
+| `CONTABO_SSH_KEY` | base64 private key |
+| `CONTABO_SERVER_USER` | SSH user |
+| `CONTABO_SERVER_IP` | Contabo host |
+| `SECRET` | app JWT/secret |
+| `POSTGRES_PASSWORD` | masked; URL-safe preferred |
+| `GITLAB_TOKEN` | for cleanup job (API delete pipelines) |
+
+Optional overrides (defaults in `.gitlab-ci.yml`): `POSTGRES_USER` (`app`), `POSTGRES_DB` (`api`), `PORT_EXPOSE` (`5430`).
+
+Registry auth uses built-in `CI_REGISTRY_*`.
+
+## Traefik
+
+No Traefik repo change required: `api.testforge.pl` already routes to port **5430**. Deploying api_v3 on that port replaces the legacy Node API for that URL.

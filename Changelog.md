@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.0.2
+
+- Added Alembic (async) with initial schema migration; removed lifespan `create_all`
+- CI/CD: build → migrate → deploy on Contabo; dedicated Postgres container on `api_v3_net`
+- API production port **5430** (`api.testforge.pl`); deploy stops legacy `exam-project-api-main`
+- Scheduled cleanup job for old pipelines/artifacts
+- Dockerfile includes alembic; docs list required GitLab CI variables
+
+## 0.0.1
+
+- Cloned `egzaminy/api_v3` from GitLab into this workspace
+- Added `Project.md` with structure and stack notes

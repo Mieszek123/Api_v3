@@ -1,3 +1,5 @@
+# Local Postgres only. After up: uv run alembic upgrade head
+# Production DB is created by GitLab CI on Contabo (exam-project-api-v3-db).
 services:
   db:
     image: postgres:17

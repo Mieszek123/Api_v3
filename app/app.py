@@ -1,23 +1,13 @@
-from contextlib import asynccontextmanager
-
 from fastapi import Depends, FastAPI
 
-from app.db import User, create_db_and_tables
+from app.db import User
 from app.schemas import UserCreate, UserRead, UserUpdate
 from app.users import auth_backend, current_active_user, fastapi_users
 from app.routes import router
 from app.gql.schema import graphql_router
 
 
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Not needed if you setup a migration system like Alembic
-    await create_db_and_tables()
-    yield
-
-
-app = FastAPI(lifespan=lifespan)
+app = FastAPI()
 
 app.include_router(router)
 

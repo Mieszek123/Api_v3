@@ -7,11 +7,18 @@ variables:
   DOCKER_TLS_CERTDIR: ""
   DOCKER_BUILDKIT: "1"
   IMAGE_NAME: "exam-project-api-v3"
+  OLD_API_IMAGE_NAME: "exam-project-api"
   GL_REGISTRY_URI: "${CI_REGISTRY_IMAGE%/}"
   TAG_LATEST: "${GL_REGISTRY_URI}/${CI_PROJECT_NAME}-${CI_COMMIT_REF_NAME}:latest"
   TAG_COMMIT: "${GL_REGISTRY_URI}/${CI_PROJECT_NAME}-${CI_COMMIT_REF_NAME}:${CI_COMMIT_SHORT_SHA}"
-  PORT: 4001
-  PORT_EXPOSE: '4001'
+  PORT: "5430"
+  PORT_EXPOSE: "5430"
+  DOCKER_NETWORK: "api_v3_net"
+  DB_CONTAINER: "exam-project-api-v3-db"
+  DB_VOLUME: "exam-project-api-v3-pgdata"
+  POSTGRES_USER: "app"
+  POSTGRES_DB: "api"
+  POSTGRES_IMAGE: "postgres:17"
 
 services:
   - name: docker:25-dind
@@ -23,7 +30,9 @@ workflow:
 
 stages:
   - build
+  - migrate
   - deploy
+  - cleanup
 
 build production:
   environment: production
@@ -42,12 +51,14 @@ build production:
   only:
     - main
 
-deploy production:
-  stage: deploy
+migrate production:
+  stage: migrate
   environment: production
   image: alpine:latest
   only:
     - main
+  needs:
+    - build production
   script:
     - apk update && apk add openssh-client
     - mkdir -p ~/.ssh
@@ -61,11 +72,107 @@ deploy production:
         set -e
         echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
         docker pull "$TAG_COMMIT"
+        docker network create "$DOCKER_NETWORK" >/dev/null 2>&1 || true
+        if ! docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
+          docker volume create "$DB_VOLUME" >/dev/null
+          docker rm -f "$DB_CONTAINER" >/dev/null 2>&1 || true
+          docker run -d --restart unless-stopped \\
+            --name "$DB_CONTAINER" \\
+            --network "$DOCKER_NETWORK" \\
+            -e POSTGRES_USER="$POSTGRES_USER" \\
+            -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \\
+            -e POSTGRES_DB="$POSTGRES_DB" \\
+            -v "$DB_VOLUME:/var/lib/postgresql/data" \\
+            "$POSTGRES_IMAGE"
+        fi
+        for i in \$(seq 1 30); do
+          if docker exec "$DB_CONTAINER" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+            echo "Postgres ready"
+            break
+          fi
+          if [ "\$i" -eq 30 ]; then
+            echo "Postgres did not become ready in time"
+            exit 1
+          fi
+          sleep 2
+        done
+        docker run --rm --network "$DOCKER_NETWORK" \\
+          -e DATABASE_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$DB_CONTAINER:5432/$POSTGRES_DB" \\
+          "$TAG_COMMIT" \\
+          /app/.venv/bin/alembic upgrade head
+      EOSSH
+  variables:
+    GIT_STRATEGY: clone
+    GIT_SUBMODULE_STRATEGY: none
+
+deploy production:
+  stage: deploy
+  environment: production
+  image: alpine:latest
+  only:
+    - main
+  needs:
+    - migrate production
+  script:
+    - apk update && apk add openssh-client
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - echo -n "$CONTABO_SSH_KEY" | base64 -d > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - eval $(ssh-agent -s)
+    - ssh-add ~/.ssh/id_rsa
+    - |
+      ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$CONTABO_SERVER_USER@$CONTABO_SERVER_IP" <<EOSSH
+        set -e
+        echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+        docker pull "$TAG_COMMIT"
+        docker network create "$DOCKER_NETWORK" >/dev/null 2>&1 || true
+        docker container rm -f "$OLD_API_IMAGE_NAME-$CI_COMMIT_REF_NAME" >/dev/null 2>&1 || true
         docker container rm -f "$IMAGE_NAME-$CI_COMMIT_REF_NAME" >/dev/null 2>&1 || true
-        docker run -d --restart unless-stopped -p "$PORT_EXPOSE:$PORT" --name "$IMAGE_NAME-$CI_COMMIT_REF_NAME" \
-          -e PORT="$PORT" -e DATABASE_URL="$DATABASE_URL" -e SECRET="$SECRET" \
+        docker run -d --restart unless-stopped \\
+          -p "$PORT_EXPOSE:$PORT" \\
+          --name "$IMAGE_NAME-$CI_COMMIT_REF_NAME" \\
+          --network "$DOCKER_NETWORK" \\
+          -e PORT="$PORT" \\
+          -e DATABASE_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$DB_CONTAINER:5432/$POSTGRES_DB" \\
+          -e SECRET="$SECRET" \\
           "$TAG_COMMIT"
       EOSSH
   variables:
     GIT_STRATEGY: clone
     GIT_SUBMODULE_STRATEGY: none
+
+cleanup pipelines and artifacts:
+  image: alpine:latest
+  stage: cleanup
+  script:
+    - |
+      apk add --no-cache curl jq
+      PROJECT_ID=$CI_PROJECT_ID
+
+      PIPELINES=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines?per_page=100")
+      BRANCHES=$(echo "$PIPELINES" | jq -r '.[].ref' | grep -v "^refs/merge-requests/" | sort | uniq)
+
+      for BRANCH in $BRANCHES; do
+        PIPELINES_FOR_BRANCH=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+          "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines?ref=$BRANCH&order_by=id&sort=desc&per_page=100")
+
+        PIPELINES_TO_CLEAN=$(echo "$PIPELINES_FOR_BRANCH" | jq -r '.[1:] | .[].id')
+
+        for PIPELINE_ID in $PIPELINES_TO_CLEAN; do
+          JOBS=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+            "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines/$PIPELINE_ID/jobs")
+
+          for JOB_ID in $(echo "$JOBS" | jq -r '.[] | select(.artifacts_file != null) | .id'); do
+            curl --silent --request DELETE --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+              "$CI_API_V4_URL/projects/$PROJECT_ID/jobs/$JOB_ID/artifacts"
+          done
+
+          curl --silent --request DELETE --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+            "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines/$PIPELINE_ID"
+        done
+      done
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  variables:
+    GIT_STRATEGY: none

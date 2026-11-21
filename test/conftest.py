@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sess
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.pool import NullPool
 
-from app.db import Base, get_async_session
+from app.db import get_async_session
+from app.models import Base
 from app.app import app
 
 
