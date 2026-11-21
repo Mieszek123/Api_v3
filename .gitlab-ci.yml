@@ -1,11 +1,16 @@
-image: docker:25.0.3
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || ($CI_PIPELINE_SOURCE == 'merge_request_event' && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main")
+
+stages:
+  - build
+  - test
+  - migrate
+  - deploy
+  - docs
+  - cleanup
 
 variables:
-  DOCKER_CGROUPS: "legacy"
-  DOCKER_HOST: "tcp://docker:2375"
-  DOCKER_DRIVER: "overlay2"
-  DOCKER_TLS_CERTDIR: ""
-  DOCKER_BUILDKIT: "1"
   IMAGE_NAME: "exam-project-api-v3"
   OLD_API_IMAGE_NAME: "exam-project-api"
   GL_REGISTRY_URI: "$CI_REGISTRY_IMAGE"
@@ -19,26 +24,57 @@ variables:
   POSTGRES_USER: "app"
   POSTGRES_DB: "api"
   POSTGRES_IMAGE: "postgres:17"
+  SSH_OPTS: "-o StrictHostKeyChecking=no -o IdentitiesOnly=yes"
 
-services:
-  - name: docker:25-dind
-    command: ["--tls=false", "--host=tcp://0.0.0.0:2375"]
+.docker_dind:
+  image: docker:25.0.3
+  services:
+    - name: docker:25-dind
+      command: ["--tls=false", "--host=tcp://0.0.0.0:2375"]
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_DRIVER: "overlay2"
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_BUILDKIT: "1"
 
-workflow:
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main" || ($CI_PIPELINE_SOURCE == 'merge_request_event' && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main")
+.contabo_ssh:
+  image: alpine:latest
+  variables:
+    GIT_STRATEGY: clone
+    GIT_SUBMODULE_STRATEGY: none
+  before_script:
+    - sh ci/ssh_setup.sh
 
-stages:
-  - build
-  - test
-  - migrate
-  - deploy
-  - docs
-  - cleanup
+# Pipe env exports + remote script into Contabo bash -s -- <cmd>
+.contabo_remote: &contabo_remote |
+  {
+    echo "export CI_REGISTRY='$CI_REGISTRY'"
+    echo "export CI_REGISTRY_USER='$CI_REGISTRY_USER'"
+    echo "export CI_REGISTRY_PASSWORD='$CI_REGISTRY_PASSWORD'"
+    echo "export TAG_COMMIT='$TAG_COMMIT'"
+    echo "export DOCKER_NETWORK='$DOCKER_NETWORK'"
+    echo "export DB_CONTAINER='$DB_CONTAINER'"
+    echo "export DB_VOLUME='$DB_VOLUME'"
+    echo "export POSTGRES_USER='$POSTGRES_USER'"
+    echo "export POSTGRES_PASSWORD='$POSTGRES_PASSWORD'"
+    echo "export POSTGRES_DB='$POSTGRES_DB'"
+    echo "export POSTGRES_IMAGE='$POSTGRES_IMAGE'"
+    echo "export IMAGE_NAME='$IMAGE_NAME'"
+    echo "export OLD_API_IMAGE_NAME='$OLD_API_IMAGE_NAME'"
+    echo "export CI_COMMIT_REF_NAME='$CI_COMMIT_REF_NAME'"
+    echo "export PORT='$PORT'"
+    echo "export PORT_EXPOSE='$PORT_EXPOSE'"
+    echo "export SECRET='$SECRET'"
+    echo "export DATABASE_URL='postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$DB_CONTAINER:5432/$POSTGRES_DB'"
+    cat ci/remote_contabo.sh
+  } | ssh -i ~/.ssh/id_rsa $SSH_OPTS "$CONTABO_SERVER_USER@$CONTABO_SERVER_IP" "bash -s -- $REMOTE_CMD"
 
 build production:
+  extends: .docker_dind
   environment: production
   stage: build
+  only:
+    - main
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
     - docker pull "$TAG_LATEST" || echo "Cache image not available for $TAG_LATEST"
@@ -50,8 +86,6 @@ build production:
       . --build-arg PORT="$PORT"
     - docker push "$TAG_COMMIT"
     - docker push "$TAG_LATEST"
-  only:
-    - main
 
 test:
   stage: test
@@ -91,100 +125,35 @@ test:
     expire_in: 7 days
 
 migrate production:
-  stage: migrate
+  extends: .contabo_ssh
   environment: production
-  image: alpine:latest
+  stage: migrate
   only:
     - main
   needs:
     - build production
     - test
-  script:
-    - apk update && apk add openssh-client
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - echo -n "$CONTABO_SSH_KEY" | base64 -d > ~/.ssh/id_rsa
-    - chmod 600 ~/.ssh/id_rsa
-    - eval $(ssh-agent -s)
-    - ssh-add ~/.ssh/id_rsa
-    - |
-      ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$CONTABO_SERVER_USER@$CONTABO_SERVER_IP" <<EOSSH
-        set -e
-        echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
-        docker pull "$TAG_COMMIT"
-        docker network create "$DOCKER_NETWORK" >/dev/null 2>&1 || true
-        if ! docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
-          docker volume create "$DB_VOLUME" >/dev/null
-          docker rm -f "$DB_CONTAINER" >/dev/null 2>&1 || true
-          docker run -d --restart unless-stopped \\
-            --name "$DB_CONTAINER" \\
-            --network "$DOCKER_NETWORK" \\
-            -e POSTGRES_USER="$POSTGRES_USER" \\
-            -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \\
-            -e POSTGRES_DB="$POSTGRES_DB" \\
-            -v "$DB_VOLUME:/var/lib/postgresql/data" \\
-            "$POSTGRES_IMAGE"
-        fi
-        for i in \$(seq 1 30); do
-          if docker exec "$DB_CONTAINER" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
-            echo "Postgres ready"
-            break
-          fi
-          if [ "\$i" -eq 30 ]; then
-            echo "Postgres did not become ready in time"
-            exit 1
-          fi
-          sleep 2
-        done
-        docker run --rm --network "$DOCKER_NETWORK" \\
-          -e DATABASE_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$DB_CONTAINER:5432/$POSTGRES_DB" \\
-          "$TAG_COMMIT" \\
-          /app/.venv/bin/alembic upgrade head
-      EOSSH
   variables:
-    GIT_STRATEGY: clone
-    GIT_SUBMODULE_STRATEGY: none
+    REMOTE_CMD: migrate
+  script:
+    - *contabo_remote
 
 deploy production:
-  stage: deploy
+  extends: .contabo_ssh
   environment: production
-  image: alpine:latest
+  stage: deploy
   only:
     - main
   needs:
     - migrate production
-  script:
-    - apk update && apk add openssh-client
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - echo -n "$CONTABO_SSH_KEY" | base64 -d > ~/.ssh/id_rsa
-    - chmod 600 ~/.ssh/id_rsa
-    - eval $(ssh-agent -s)
-    - ssh-add ~/.ssh/id_rsa
-    - |
-      ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$CONTABO_SERVER_USER@$CONTABO_SERVER_IP" <<EOSSH
-        set -e
-        echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
-        docker pull "$TAG_COMMIT"
-        docker network create "$DOCKER_NETWORK" >/dev/null 2>&1 || true
-        docker container rm -f "$OLD_API_IMAGE_NAME-$CI_COMMIT_REF_NAME" >/dev/null 2>&1 || true
-        docker container rm -f "$IMAGE_NAME-$CI_COMMIT_REF_NAME" >/dev/null 2>&1 || true
-        docker run -d --restart unless-stopped \\
-          -p "$PORT_EXPOSE:$PORT" \\
-          --name "$IMAGE_NAME-$CI_COMMIT_REF_NAME" \\
-          --network "$DOCKER_NETWORK" \\
-          -e PORT="$PORT" \\
-          -e DATABASE_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$DB_CONTAINER:5432/$POSTGRES_DB" \\
-          -e SECRET="$SECRET" \\
-          "$TAG_COMMIT"
-      EOSSH
   variables:
-    GIT_STRATEGY: clone
-    GIT_SUBMODULE_STRATEGY: none
+    REMOTE_CMD: deploy
+  script:
+    - *contabo_remote
 
 export graphql schema:
+  extends: .docker_dind
   stage: docs
-  image: docker:25.0.3
   only:
     - main
   needs:
@@ -215,54 +184,49 @@ pages:
     - main
   needs:
     - export graphql schema
+  variables:
+    GIT_STRATEGY: clone
   script:
     - test -f graphql/schema.graphql
     - npm install --global @magidoc/cli@latest
-    - cp docs/schema.svg /tmp/db-schema.svg
-    - magidoc generate
-    - rm -rf public
-    - mv docs public
-    - mkdir -p docs
-    - cp /tmp/db-schema.svg docs/schema.svg
-    - test -f public/index.html
+    # Isolate Magidoc output so repo docs/ (db schema.svg) is never touched
+    - mkdir -p /tmp/magidoc/graphql
+    - cp magidoc.mjs /tmp/magidoc/
+    - cp graphql/schema.graphql /tmp/magidoc/graphql/
+    - cd /tmp/magidoc && magidoc generate
+    - rm -rf "$CI_PROJECT_DIR/public"
+    - mv /tmp/magidoc/docs "$CI_PROJECT_DIR/public"
+    - test -f "$CI_PROJECT_DIR/public/index.html"
   artifacts:
     paths:
       - public
       - graphql/schema.graphql
-  variables:
-    GIT_STRATEGY: clone
 
 cleanup pipelines and artifacts:
   image: alpine:latest
   stage: cleanup
-  script:
-    - |
-      apk add --no-cache curl jq
-      PROJECT_ID=$CI_PROJECT_ID
-
-      PIPELINES=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines?per_page=100")
-      BRANCHES=$(echo "$PIPELINES" | jq -r '.[].ref' | grep -v "^refs/merge-requests/" | sort | uniq)
-
-      for BRANCH in $BRANCHES; do
-        PIPELINES_FOR_BRANCH=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-          "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines?ref=$BRANCH&order_by=id&sort=desc&per_page=100")
-
-        PIPELINES_TO_CLEAN=$(echo "$PIPELINES_FOR_BRANCH" | jq -r '.[1:] | .[].id')
-
-        for PIPELINE_ID in $PIPELINES_TO_CLEAN; do
-          JOBS=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-            "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines/$PIPELINE_ID/jobs")
-
-          for JOB_ID in $(echo "$JOBS" | jq -r '.[] | select(.artifacts_file != null) | .id'); do
-            curl --silent --request DELETE --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-              "$CI_API_V4_URL/projects/$PROJECT_ID/jobs/$JOB_ID/artifacts"
-          done
-
-          curl --silent --request DELETE --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-            "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines/$PIPELINE_ID"
-        done
-      done
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
   variables:
     GIT_STRATEGY: none
+  script:
+    - |
+      apk add --no-cache curl jq
+      PROJECT_ID=$CI_PROJECT_ID
+      PIPELINES=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines?per_page=100")
+      BRANCHES=$(echo "$PIPELINES" | jq -r '.[].ref' | grep -v "^refs/merge-requests/" | sort | uniq)
+      for BRANCH in $BRANCHES; do
+        PIPELINES_FOR_BRANCH=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+          "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines?ref=$BRANCH&order_by=id&sort=desc&per_page=100")
+        PIPELINES_TO_CLEAN=$(echo "$PIPELINES_FOR_BRANCH" | jq -r '.[1:] | .[].id')
+        for PIPELINE_ID in $PIPELINES_TO_CLEAN; do
+          JOBS=$(curl --silent --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+            "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines/$PIPELINE_ID/jobs")
+          for JOB_ID in $(echo "$JOBS" | jq -r '.[] | select(.artifacts_file != null) | .id'); do
+            curl --silent --request DELETE --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+              "$CI_API_V4_URL/projects/$PROJECT_ID/jobs/$JOB_ID/artifacts"
+          done
+          curl --silent --request DELETE --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+            "$CI_API_V4_URL/projects/$PROJECT_ID/pipelines/$PIPELINE_ID"
+        done
+      done

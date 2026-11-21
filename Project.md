@@ -23,7 +23,8 @@ Backend API for the **egzaminy** / Testforge platform (courses, exams, questions
 ├── magidoc.mjs             # Magidoc static GraphQL docs config
 ├── scripts/export_graphql_schema.py
 ├── pyproject.toml / uv.lock
-├── .gitlab-ci.yml          # build → migrate → deploy → docs → cleanup
+├── .gitlab-ci.yml          # build → test → migrate → deploy → docs → cleanup
+├── ci/                     # ssh_setup.sh, remote_contabo.sh (Contabo ops)
 ├── .env.example
 ├── app/
 │   ├── app.py              # FastAPI app, auth routes, GraphQL, CORS

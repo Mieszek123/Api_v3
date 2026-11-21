@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.10
+
+- CI cleanup: Contabo logic in `ci/remote_contabo.sh`, SSH in `ci/ssh_setup.sh`
+- DinD only on docker jobs; Magidoc builds in /tmp without touching `docs/`
+
 ## 0.0.9
 
 - CI `test` stage (pytest + Alembic upgrade/downgrade) before migrate/deploy
