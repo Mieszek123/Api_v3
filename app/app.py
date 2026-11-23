@@ -1,19 +1,22 @@
+import os
+
 from fastapi import Depends, FastAPI
 
 from app.db import User
 from app.schemas import UserCreate, UserRead, UserUpdate
-from app.users import auth_backend, current_active_user, fastapi_users
+from app.users import current_active_user, fastapi_users
 from app.routes import router
 from app.gql.schema import graphql_router
+from app.auth_tokens import router as auth_tokens_router
+from app.rate_limit import auth_rate_limit
 
 
 app = FastAPI()
 
 app.include_router(router)
 
-app.include_router(
-    fastapi_users.get_auth_router(auth_backend), prefix="/auth/jwt", tags=["auth"]
-)
+# własny login (access + refresh token) zamiast fastapi_users.get_auth_router
+app.include_router(auth_tokens_router, prefix="/auth/jwt", tags=["auth"])
 app.include_router(
     fastapi_users.get_register_router(UserRead, UserCreate),
     prefix="/auth",
@@ -39,9 +42,15 @@ app.include_router(graphql_router, prefix="/graphql")
 
 from fastapi.middleware.cors import CORSMiddleware
 
+# przed CORS, żeby odpowiedź 429 też dostała nagłówki CORS (ostatnio dodany middleware jest zewnętrzny)
+app.middleware("http")(auth_rate_limit)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    # lista originów po przecinku w CORS_ORIGINS; domyślnie lokalny frontend + testforge
+    allow_origins=os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,https://testforge.pl,https://admin.testforge.pl"
+    ).split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

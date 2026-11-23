@@ -1,14 +1,19 @@
+import asyncio
 import os
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.pool import NullPool
 
 from app.db import get_async_session
-from app.models import Base
 from app.app import app
+from app.rate_limit import limiter
 
 os.environ.setdefault("SECRET", "test-secret-for-ci")
 os.environ.setdefault(
@@ -27,14 +32,31 @@ TestSessionLocal = async_sessionmaker(
     test_engine, class_=AsyncSession, expire_on_commit=False
 )
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def alembic_config(database_url: str) -> Config:
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "alembic"))
+    cfg.attributes["database_url"] = database_url
+    return cfg
+
+
+async def reset_schema(database_url: str) -> None:
+    engine = create_async_engine(database_url, poolclass=NullPool)
+    async with engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    await engine.dispose()
+
 
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db():
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # schemat z migracji Alembic (to samo co prod), razem z seedem RBAC; czysta baza na każdy test
+    await reset_schema(TEST_DATABASE_URL)
+    # alembic/env.py robi asyncio.run(), a test już działa w pętli asyncio, więc migracje w osobnym wątku
+    await asyncio.to_thread(command.upgrade, alembic_config(TEST_DATABASE_URL), "head")
     yield
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -47,6 +69,16 @@ async def override_db():
     app.dependency_overrides[get_async_session] = _test_session
     yield
     app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture(autouse=True)
+def no_rate_limit():
+    # testy rejestrują i logują wielu userów z jednego IP; limiter testuje osobno test_rate_limit.py
+    limiter.enabled = False
+    limiter.reset()
+    yield
+    limiter.enabled = True
+    limiter.reset()
 
 
 @pytest_asyncio.fixture

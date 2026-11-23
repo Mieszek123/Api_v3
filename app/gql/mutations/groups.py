@@ -5,7 +5,13 @@ from sqlalchemy import delete
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.permissions import commit_or_error, get_owned, require_user
+from app.gql.permissions import (
+    STUDENT_GROUP_CREATE,
+    commit_or_error,
+    get_owned,
+    require_permission,
+    require_user,
+)
 from app.gql.types import (
     StudentGroupCreateInput,
     StudentGroupType,
@@ -25,6 +31,7 @@ class StudentGroupMutation:
         group = StudentGroupModel(owner_id=current_user.id, name=data.name, description=data.description)
 
         async with async_session_maker() as session:
+            await require_permission(session, current_user, STUDENT_GROUP_CREATE)
             session.add(group)
             await commit_or_error(session, "Group name already taken")
             await session.refresh(group)

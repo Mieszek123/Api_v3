@@ -5,7 +5,15 @@ from sqlalchemy import exists, select
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.permissions import commit_or_error, get_or_forbidden, get_owned, require_min, require_user
+from app.gql.permissions import (
+    QUESTION_CREATE,
+    commit_or_error,
+    owned_question,
+    owned_question_child,
+    require_min,
+    require_permission,
+    require_user,
+)
 from app.gql.types import (
     QuestionCreateInput,
     QuestionMediaCreateInput,
@@ -26,17 +34,6 @@ from app.models import (
 )
 
 
-async def owned_question(session, question_id, current_user):
-    return await get_owned(session, QuestionModel, question_id, current_user, "creator_id")
-
-
-async def owned_question_child(session, model, obj_id, current_user):
-    """Opcja / media pytania: uprawnienia dziedziczone po pytaniu."""
-    obj = await get_or_forbidden(session, model, obj_id)
-    await owned_question(session, obj.question_id, current_user)
-    return obj
-
-
 @strawberry.type
 class QuestionMutation:
     @strawberry.mutation
@@ -47,6 +44,7 @@ class QuestionMutation:
         question = QuestionModel(creator_id=current_user.id, **vars(data))
 
         async with async_session_maker() as session:
+            await require_permission(session, current_user, QUESTION_CREATE)
             session.add(question)
             await commit_or_error(session, "Invalid question data")
             await session.refresh(question)

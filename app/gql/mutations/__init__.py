@@ -1,5 +1,6 @@
 from strawberry.tools import merge_types
 
+from app.gql.mutations.landing import LandingMutation
 from app.gql.mutations.courses import CourseMutation
 from app.gql.mutations.exams import ExamMutation
 from app.gql.mutations.groups import StudentGroupMutation
@@ -20,5 +21,6 @@ Mutation = merge_types(
         QuestionMutation,
         ExamMutation,
         PrintingMutation,
+        LandingMutation,
     ),
 )

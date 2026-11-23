@@ -63,6 +63,13 @@ run_api() {
     -e PORT="$PORT" \
     -e DATABASE_URL="$DATABASE_URL" \
     -e SECRET="$SECRET" \
+    -e JWT_SECRET="${JWT_SECRET:-}" \
+    -e RESET_SECRET="${RESET_SECRET:-}" \
+    -e VERIFY_SECRET="${VERIFY_SECRET:-}" \
+    -e FORWARDED_ALLOW_IPS="${FORWARDED_ALLOW_IPS:-127.0.0.1}" \
+    -e MAIL_BACKEND="${MAIL_BACKEND:-none}" \
+    -e FRONTEND_URL="${FRONTEND_URL:-https://testforge.pl}" \
+    -e REQUIRE_VERIFIED_EMAIL="${REQUIRE_VERIFIED_EMAIL:-0}" \
     "$TAG_COMMIT"
 }
 

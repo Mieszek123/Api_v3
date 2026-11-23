@@ -7,6 +7,7 @@ from strawberry.types import Info
 from app.db import async_session_maker
 from app.gql.permissions import get_owned, require_user
 from app.gql.queries.user import load_user_types
+from app.gql.sorting import SortDirection, StudentGroupSort, order_by
 from app.gql.types import StudentGroupType, UserType, model_to_type
 from app.models import GroupStudent as GroupStudentModel, StudentGroup as StudentGroupModel, User as UserModel
 
@@ -14,14 +15,16 @@ from app.models import GroupStudent as GroupStudentModel, StudentGroup as Studen
 @strawberry.type
 class StudentGroupQuery:
     @strawberry.field
-    async def my_student_groups(self, info: Info) -> list[StudentGroupType]:
+    async def my_student_groups(
+        self, info: Info, sort_by: StudentGroupSort = StudentGroupSort.NAME, direction: SortDirection = SortDirection.ASC
+    ) -> list[StudentGroupType]:
         """Grupy, które user prowadzi (jest właścicielem)."""
         current_user = require_user(info)
 
         query = (
             select(StudentGroupModel)
             .where(StudentGroupModel.owner_id == current_user.id)
-            .order_by(StudentGroupModel.name)
+            .order_by(*order_by(StudentGroupModel, sort_by, direction))
         )
 
         async with async_session_maker() as session:
@@ -30,7 +33,9 @@ class StudentGroupQuery:
         return [model_to_type(StudentGroupType, group) for group in groups]
 
     @strawberry.field
-    async def joined_student_groups(self, info: Info) -> list[StudentGroupType]:
+    async def joined_student_groups(
+        self, info: Info, sort_by: StudentGroupSort = StudentGroupSort.NAME, direction: SortDirection = SortDirection.ASC
+    ) -> list[StudentGroupType]:
         """Grupy, do których user należy jako student."""
         current_user = require_user(info)
 
@@ -38,7 +43,7 @@ class StudentGroupQuery:
             select(StudentGroupModel)
             .join(GroupStudentModel, GroupStudentModel.group_id == StudentGroupModel.id)
             .where(GroupStudentModel.user_id == current_user.id)
-            .order_by(StudentGroupModel.name)
+            .order_by(*order_by(StudentGroupModel, sort_by, direction))
         )
 
         async with async_session_maker() as session:

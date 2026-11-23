@@ -5,8 +5,8 @@ from sqlalchemy import select
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.mutations.exams import owned_exam
-from app.gql.permissions import get_owned, require_user
+from app.gql.permissions import get_owned, owned_exam, require_user
+from app.gql.sorting import PrintingJobSort, SortDirection, order_by
 from app.gql.types import PrintingJobType, model_to_type
 from app.models import PrintingJob as PrintingJobModel
 
@@ -14,13 +14,15 @@ from app.models import PrintingJob as PrintingJobModel
 @strawberry.type
 class PrintingQuery:
     @strawberry.field
-    async def exam_printing_jobs(self, info: Info, exam_id: uuid.UUID) -> list[PrintingJobType]:
+    async def exam_printing_jobs(
+        self, info: Info, exam_id: uuid.UUID, sort_by: PrintingJobSort = PrintingJobSort.CREATED_AT, direction: SortDirection = SortDirection.DESC
+    ) -> list[PrintingJobType]:
         current_user = require_user(info)
 
         query = (
             select(PrintingJobModel)
             .where(PrintingJobModel.exam_id == exam_id)
-            .order_by(PrintingJobModel.created_at.desc())
+            .order_by(*order_by(PrintingJobModel, sort_by, direction))
         )
 
         async with async_session_maker() as session:

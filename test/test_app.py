@@ -1,7 +1,7 @@
 import pytest
 
 EMAIL = "mieszko@gmail.com"
-PASSWORD = "password"
+PASSWORD = "Str0ng-test-pass"
 
 #helper functions
 async def register(client, email, password):
@@ -63,3 +63,23 @@ async def test_fake_email_login_user(client):
     response = await login(client, "mieszekkkk@gmail.com", PASSWORD)
     assert response.status_code == 400
 
+
+
+#################
+# polityka haseł
+#################
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "password, reason",
+    [
+        ("Ab1-xyz", "Password must be at least 8 characters"),
+        ("x" * 129, "Password must be at most 128 characters"),
+        ("Password123", "Password is too common"),
+        ("my-mieszko-pass", "Password must not contain your email"),
+    ],
+)
+async def test_weak_password_rejected(client, password, reason):
+    response = await register(client, EMAIL, password)
+    assert response.status_code == 400
+    assert response.json()["detail"] == {"code": "REGISTER_INVALID_PASSWORD", "reason": reason}

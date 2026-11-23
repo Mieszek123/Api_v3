@@ -5,9 +5,9 @@ from sqlalchemy import or_, select
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.mutations.courses import check_org_access
-from app.gql.permissions import require_user
+from app.gql.permissions import check_org_access, require_user
 from app.gql.queries.user import load_user_types
+from app.gql.sorting import OrganizationSort, SortDirection, order_by
 from app.gql.types import OrganizationType, UserType, model_to_type
 from app.models import (
     Organization as OrganizationModel,
@@ -19,7 +19,9 @@ from app.models import (
 @strawberry.type
 class OrganizationQuery:
     @strawberry.field
-    async def my_organizations(self, info: Info) -> list[OrganizationType]:
+    async def my_organizations(
+        self, info: Info, sort_by: OrganizationSort = OrganizationSort.NAME, direction: SortDirection = SortDirection.ASC
+    ) -> list[OrganizationType]:
         """Organizacje, które user posiada albo do których należy."""
         current_user = require_user(info)
 
@@ -29,7 +31,7 @@ class OrganizationQuery:
         query = (
             select(OrganizationModel)
             .where(or_(OrganizationModel.owner_id == current_user.id, OrganizationModel.id.in_(member_of)))
-            .order_by(OrganizationModel.name)
+            .order_by(*order_by(OrganizationModel, sort_by, direction))
         )
 
         async with async_session_maker() as session:

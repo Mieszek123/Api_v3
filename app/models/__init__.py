@@ -22,6 +22,9 @@ from app.models.instances import (
 )
 from app.models.printing import PrintingJob
 from app.models.courses import Course
+from app.models.tokens import RefreshToken
+from app.models.catalog import Lesson, ProgrammingLanguage
+from app.models.testimonials import Testimonial
 
 __all__ = [
     "Base",
@@ -53,4 +56,8 @@ __all__ = [
     "AnswerSelectedOption",
     "PrintingJob",
     "Course",
+    "RefreshToken",
+    "ProgrammingLanguage",
+    "Lesson",
+    "Testimonial",
 ]

@@ -40,3 +40,11 @@ from app.gql.types.instances import (
     ExamInstanceType,
 )
 from app.gql.types.printing import PrintingJobCreateInput, PrintingJobType
+from app.gql.types.catalog import (
+    LandingStatsType,
+    LessonCreateInput,
+    LessonType,
+    LessonUpdateInput,
+    ProgrammingLanguageType,
+)
+from app.gql.types.testimonials import TestimonialCreateInput, TestimonialType, TestimonialUpdateInput

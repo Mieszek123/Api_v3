@@ -1,5 +1,6 @@
 from strawberry.tools import merge_types
 
+from app.gql.queries.landing import LandingQuery
 from app.gql.queries.courses import CourseQuery
 from app.gql.queries.exams import ExamQuery
 from app.gql.queries.groups import StudentGroupQuery
@@ -20,5 +21,6 @@ Query = merge_types(
         QuestionQuery,
         ExamQuery,
         PrintingQuery,
+        LandingQuery,
     ),
 )

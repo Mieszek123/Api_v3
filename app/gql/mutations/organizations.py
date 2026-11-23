@@ -5,7 +5,13 @@ from sqlalchemy import delete
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.permissions import commit_or_error, get_owned, require_user
+from app.gql.permissions import (
+    ORGANIZATION_CREATE,
+    commit_or_error,
+    get_owned,
+    require_permission,
+    require_user,
+)
 from app.gql.types import (
     OrganizationCreateInput,
     OrganizationType,
@@ -25,6 +31,7 @@ class OrganizationMutation:
         organization = OrganizationModel(owner_id=current_user.id, name=data.name, type=data.type)
 
         async with async_session_maker() as session:
+            await require_permission(session, current_user, ORGANIZATION_CREATE)
             session.add(organization)
             await commit_or_error(session, "Organization name already taken")
             await session.refresh(organization)

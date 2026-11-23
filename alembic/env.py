@@ -17,11 +17,13 @@ load_dotenv()
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # bez disable_existing_loggers=False migracja w testach wyłącza loggery aplikacji (app.mail, app.users)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
-database_url = os.environ.get("DATABASE_URL")
+# testy podają URL wprost (cfg.attributes), żeby DATABASE_URL z .env nie skierował migracji na bazę dev
+database_url = config.attributes.get("database_url") or os.environ.get("DATABASE_URL")
 if database_url:
     config.set_main_option("sqlalchemy.url", database_url)
 

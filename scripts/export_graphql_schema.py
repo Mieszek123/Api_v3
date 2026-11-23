@@ -8,11 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-os.environ.setdefault("SECRET", "export")
-os.environ.setdefault(
-    "DATABASE_URL", "postgresql+asyncpg://app:app@localhost:5432/api"
-)
-
 from app.gql.schema import schema  # noqa: E402
 
 OUT = Path("graphql/schema.graphql")

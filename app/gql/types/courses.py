@@ -14,6 +14,7 @@ class CourseType:
     description: str | None
     is_public: bool
     price: Decimal | None
+    language_id: int | None
     created_at: datetime
     updated_at: datetime
 
@@ -25,6 +26,7 @@ class CourseCreateInput:
     description: str | None = None
     is_public: bool = False
     price: Decimal | None = None
+    language_id: int | None = None
 
 
 @strawberry.input
@@ -34,3 +36,4 @@ class CourseUpdateInput:
     description: str | None = strawberry.UNSET
     is_public: bool | None = strawberry.UNSET
     price: Decimal | None = strawberry.UNSET
+    language_id: int | None = strawberry.UNSET

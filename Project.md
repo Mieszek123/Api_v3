@@ -91,7 +91,14 @@ Production containers:
 | `CONTABO_SSH_KEY` | base64 private key |
 | `CONTABO_SERVER_USER` | SSH user |
 | `CONTABO_SERVER_IP` | Contabo host |
-| `SECRET` | app JWT/secret |
+| `SECRET` | app JWT/secret (fallback, gdy brak poniższych) |
+| `JWT_SECRET` | podpis tokenów logowania |
+| `RESET_SECRET` | tokeny resetu hasła |
+| `VERIFY_SECRET` | tokeny weryfikacji maila |
+| `FORWARDED_ALLOW_IPS` | IP reverse proxy, któremu uvicorn ufa w `X-Forwarded-For` (domyślnie `127.0.0.1`) |
+| `MAIL_BACKEND` | `none` (domyślnie, nic nie wysyła) / `console` (tylko lokalnie, loguje treść z tokenem) |
+| `FRONTEND_URL` | baza linków w mailach (reset hasła, weryfikacja), domyślnie `https://testforge.pl` |
+| `REQUIRE_VERIFIED_EMAIL` | `1` = logowanie wymaga potwierdzonego maila; domyślnie `0` |
 | `POSTGRES_PASSWORD` | masked; URL-safe preferred |
 | `GITLAB_TOKEN` | for cleanup job (API delete pipelines) |
 | `GL_REGISTRY_URI` | `registry.gitlab.com/egzaminy/api_v3` |

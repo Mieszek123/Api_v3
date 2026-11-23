@@ -2,6 +2,9 @@ FROM python:3.12-slim
 
 ARG PORT=5430
 ENV PORT=${PORT}
+# uvicorn ufa X-Forwarded-For tylko od tych IP (reverse proxy z HTTPS); bez tego każdy klient ma IP proxy
+# i rate limit staje się wspólny dla wszystkich. Nadpisywane z CI zmienną FORWARDED_ALLOW_IPS.
+ENV FORWARDED_ALLOW_IPS=127.0.0.1
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.2 /uv /usr/local/bin/uv
 

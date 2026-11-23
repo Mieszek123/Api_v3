@@ -5,8 +5,8 @@ from sqlalchemy import select
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.mutations.questions import owned_question
-from app.gql.permissions import require_user
+from app.gql.permissions import owned_question, require_user
+from app.gql.sorting import QuestionSort, SortDirection, order_by
 from app.gql.types import QuestionMediaType, QuestionOptionType, QuestionType, model_to_type
 from app.models import (
     Question as QuestionModel,
@@ -19,13 +19,19 @@ from app.models import (
 @strawberry.type
 class QuestionQuery:
     @strawberry.field
-    async def my_questions(self, info: Info, include_archived: bool = False) -> list[QuestionType]:
+    async def my_questions(
+        self,
+        info: Info,
+        include_archived: bool = False,
+        sort_by: QuestionSort = QuestionSort.CREATED_AT,
+        direction: SortDirection = SortDirection.DESC,
+    ) -> list[QuestionType]:
         current_user = require_user(info)
 
         query = select(QuestionModel).where(QuestionModel.creator_id == current_user.id)
         if not include_archived:
             query = query.where(QuestionModel.is_archived.is_(False))
-        query = query.order_by(QuestionModel.created_at.desc())
+        query = query.order_by(*order_by(QuestionModel, sort_by, direction))
 
         async with async_session_maker() as session:
             questions = await session.scalars(query)

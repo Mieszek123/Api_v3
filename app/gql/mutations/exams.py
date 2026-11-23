@@ -7,11 +7,18 @@ from strawberry.types import Info
 
 from app.db import async_session_maker
 from app.gql.permissions import (
+    EXAM_CREATE,
+    check_course,
+    check_question,
     commit_or_error,
     get_or_forbidden,
     get_owned,
+    owned_exam,
+    owned_exam_child,
+    owned_pool_group,
     require_aware,
     require_min,
+    require_permission,
     require_user,
 )
 from app.gql.types import (
@@ -34,7 +41,6 @@ from app.gql.types import (
     model_to_type,
 )
 from app.models import (
-    Course as CourseModel,
     Exam as ExamModel,
     ExamAccessCode as ExamAccessCodeModel,
     ExamGroup as ExamGroupModel,
@@ -42,36 +48,8 @@ from app.models import (
     ExamPoolGroup as ExamPoolGroupModel,
     ExamQuestion as ExamQuestionModel,
     PoolQuestion as PoolQuestionModel,
-    Question as QuestionModel,
     StudentGroup as StudentGroupModel,
 )
-
-
-# Łańcuch uprawnień: dziecko -> rodzic -> ... -> egzamin, którego creatorem musi być user.
-async def owned_exam(session, exam_id, current_user):
-    return await get_owned(session, ExamModel, exam_id, current_user, "creator_id")
-
-
-async def owned_exam_child(session, model, obj_id, current_user):
-    obj = await get_or_forbidden(session, model, obj_id)
-    await owned_exam(session, obj.exam_id, current_user)
-    return obj
-
-
-async def owned_pool_group(session, group_id, current_user):
-    group = await get_or_forbidden(session, ExamPoolGroupModel, group_id)
-    await owned_exam_child(session, ExamPoolModel, group.pool_id, current_user)
-    return group
-
-
-async def check_course(session, course_id, current_user) -> None:
-    """Egzamin można podpiąć tylko pod własny kurs (None = bez kursu)."""
-    if course_id is not None:
-        await get_owned(session, CourseModel, course_id, current_user, "creator_id")
-
-
-async def check_question(session, question_id, current_user) -> None:
-    await get_owned(session, QuestionModel, question_id, current_user, "creator_id")
 
 
 @strawberry.type
@@ -86,6 +64,7 @@ class ExamMutation:
         require_min(data.time_limit_seconds, 1, "timeLimitSeconds")
 
         async with async_session_maker() as session:
+            await require_permission(session, current_user, EXAM_CREATE)
             await check_course(session, data.course_id, current_user)
             exam = ExamModel(creator_id=current_user.id, **vars(data))
             session.add(exam)

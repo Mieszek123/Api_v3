@@ -65,6 +65,13 @@ variables:
     echo "export PORT='$PORT'"
     echo "export PORT_EXPOSE='$PORT_EXPOSE'"
     echo "export SECRET='$SECRET'"
+    echo "export JWT_SECRET='${JWT_SECRET:-}'"
+    echo "export RESET_SECRET='${RESET_SECRET:-}'"
+    echo "export VERIFY_SECRET='${VERIFY_SECRET:-}'"
+    echo "export FORWARDED_ALLOW_IPS='${FORWARDED_ALLOW_IPS:-127.0.0.1}'"
+    echo "export MAIL_BACKEND='${MAIL_BACKEND:-none}'"
+    echo "export FRONTEND_URL='${FRONTEND_URL:-https://testforge.pl}'"
+    echo "export REQUIRE_VERIFIED_EMAIL='${REQUIRE_VERIFIED_EMAIL:-0}'"
     echo "export DATABASE_URL='postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@$DB_CONTAINER:5432/$POSTGRES_DB'"
     cat ci/remote_contabo.sh
   } | ssh -i ~/.ssh/id_rsa $SSH_OPTS "$CONTABO_SERVER_USER@$CONTABO_SERVER_IP" "bash -s -- $REMOTE_CMD"
@@ -164,8 +171,6 @@ export graphql schema:
     - mkdir -p graphql
     - >
       docker run --rm
-      -e SECRET=export
-      -e DATABASE_URL=postgresql+asyncpg://app:app@localhost:5432/api
       -e EXPORT_GRAPHQL_STDOUT=1
       "$TAG_COMMIT"
       /app/.venv/bin/python scripts/export_graphql_schema.py

@@ -9,7 +9,6 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
-from fastapi_users_db_sqlalchemy.generics import GUID
 
 
 # revision identifiers, used by Alembic.
@@ -39,7 +38,7 @@ def upgrade() -> None:
     op.create_table('users',
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('id', GUID(), nullable=False),
+    sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('email', sa.String(length=320), nullable=False),
     sa.Column('hashed_password', sa.String(length=1024), nullable=False),
     sa.Column('is_active', sa.Boolean(), nullable=False),
@@ -50,7 +49,7 @@ def upgrade() -> None:
     op.create_index(op.f('ix_users_email'), 'users', ['email'], unique=True)
     op.create_table('organizations',
     sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('owner_id', GUID(), nullable=False),
+    sa.Column('owner_id', sa.Uuid(), nullable=False),
     sa.Column('name', sa.String(length=100), nullable=False),
     sa.Column('type', sa.String(length=50), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
@@ -61,7 +60,7 @@ def upgrade() -> None:
     )
     op.create_table('questions',
     sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('creator_id', GUID(), nullable=False),
+    sa.Column('creator_id', sa.Uuid(), nullable=False),
     sa.Column('type', sa.String(length=30), nullable=False),
     sa.Column('question_text', sa.Text(), nullable=False),
     sa.Column('max_score', sa.Numeric(precision=6, scale=2), nullable=False),
@@ -82,7 +81,7 @@ def upgrade() -> None:
     )
     op.create_table('student_groups',
     sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('owner_id', GUID(), nullable=False),
+    sa.Column('owner_id', sa.Uuid(), nullable=False),
     sa.Column('name', sa.String(length=100), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
@@ -92,7 +91,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('name')
     )
     op.create_table('user_login_data',
-    sa.Column('user_id', GUID(), nullable=False),
+    sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('last_login', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_failed_login', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_login_ip', sa.String(length=45), nullable=True),
@@ -107,7 +106,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('user_id')
     )
     op.create_table('user_profiles',
-    sa.Column('user_id', GUID(), nullable=False),
+    sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('username', sa.String(length=50), nullable=True),
     sa.Column('first_name', sa.String(length=100), nullable=True),
     sa.Column('last_name', sa.String(length=100), nullable=True),
@@ -120,7 +119,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('user_id')
     )
     op.create_table('user_roles',
-    sa.Column('user_id', GUID(), nullable=False),
+    sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('role_id', sa.Integer(), nullable=False),
     sa.Column('assigned_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['role_id'], ['roles.id'], ondelete='CASCADE'),
@@ -130,7 +129,7 @@ def upgrade() -> None:
     op.create_table('courses',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('organization_id', sa.Uuid(), nullable=False),
-    sa.Column('creator_id', GUID(), nullable=False),
+    sa.Column('creator_id', sa.Uuid(), nullable=False),
     sa.Column('title', sa.String(length=200), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('is_public', sa.Boolean(), server_default='false', nullable=False),
@@ -143,7 +142,7 @@ def upgrade() -> None:
     )
     op.create_table('group_students',
     sa.Column('group_id', sa.Uuid(), nullable=False),
-    sa.Column('user_id', GUID(), nullable=False),
+    sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('joined_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['group_id'], ['student_groups.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
@@ -151,7 +150,7 @@ def upgrade() -> None:
     )
     op.create_table('organization_members',
     sa.Column('organization_id', sa.Uuid(), nullable=False),
-    sa.Column('user_id', GUID(), nullable=False),
+    sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('joined_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['organization_id'], ['organizations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
@@ -181,7 +180,7 @@ def upgrade() -> None:
     )
     op.create_table('exams',
     sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('creator_id', GUID(), nullable=False),
+    sa.Column('creator_id', sa.Uuid(), nullable=False),
     sa.Column('course_id', sa.Uuid(), nullable=True),
     sa.Column('title', sa.String(length=200), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
@@ -200,7 +199,7 @@ def upgrade() -> None:
     op.create_table('exam_access_codes',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('exam_id', sa.Uuid(), nullable=False),
-    sa.Column('creator_id', GUID(), nullable=False),
+    sa.Column('creator_id', sa.Uuid(), nullable=False),
     sa.Column('exam_code', sa.String(length=32), nullable=False),
     sa.Column('max_uses', sa.Integer(), nullable=True),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
@@ -267,7 +266,7 @@ def upgrade() -> None:
     op.create_table('exam_instances',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('exam_id', sa.Uuid(), nullable=False),
-    sa.Column('user_id', GUID(), nullable=True),
+    sa.Column('user_id', sa.Uuid(), nullable=True),
     sa.Column('anonymous_participant_id', sa.Uuid(), nullable=True),
     sa.Column('started_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('finished_at', sa.DateTime(timezone=True), nullable=True),
@@ -310,7 +309,7 @@ def upgrade() -> None:
     )
     op.create_table('printing_jobs',
     sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('creator_id', GUID(), nullable=False),
+    sa.Column('creator_id', sa.Uuid(), nullable=False),
     sa.Column('exam_id', sa.Uuid(), nullable=False),
     sa.Column('exam_instance_id', sa.Uuid(), nullable=True),
     sa.Column('job_type', sa.String(length=30), nullable=False),
@@ -334,7 +333,7 @@ def upgrade() -> None:
     sa.Column('manual_score', sa.Numeric(precision=6, scale=2), nullable=True),
     sa.Column('graded', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('graded_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('graded_by', GUID(), nullable=True),
+    sa.Column('graded_by', sa.Uuid(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['exam_instance_question_id'], ['exam_instance_questions.id'], ondelete='CASCADE'),

@@ -5,8 +5,8 @@ from sqlalchemy import select
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.mutations.exams import owned_exam, owned_exam_child, owned_pool_group
-from app.gql.permissions import get_owned, require_user
+from app.gql.permissions import get_owned, owned_exam, owned_exam_child, owned_pool_group, require_user
+from app.gql.sorting import ExamSort, SortDirection, order_by
 from app.gql.types import (
     AssignedExamType,
     ExamAccessCodeType,
@@ -51,10 +51,12 @@ class ExamQuery:
     #################
 
     @strawberry.field
-    async def my_exams(self, info: Info) -> list[ExamType]:
+    async def my_exams(self, info: Info, sort_by: ExamSort = ExamSort.CREATED_AT, direction: SortDirection = SortDirection.DESC) -> list[ExamType]:
         current_user = require_user(info)
 
-        query = select(ExamModel).where(ExamModel.creator_id == current_user.id).order_by(ExamModel.created_at.desc())
+        query = select(ExamModel).where(ExamModel.creator_id == current_user.id).order_by(
+            *order_by(ExamModel, sort_by, direction)
+        )
 
         async with async_session_maker() as session:
             exams = await session.scalars(query)
@@ -62,10 +64,14 @@ class ExamQuery:
         return [model_to_type(ExamType, exam) for exam in exams]
 
     @strawberry.field
-    async def course_exams(self, info: Info, course_id: uuid.UUID) -> list[ExamType]:
+    async def course_exams(
+        self, info: Info, course_id: uuid.UUID, sort_by: ExamSort = ExamSort.CREATED_AT, direction: SortDirection = SortDirection.DESC
+    ) -> list[ExamType]:
         current_user = require_user(info)
 
-        query = select(ExamModel).where(ExamModel.course_id == course_id).order_by(ExamModel.created_at.desc())
+        query = select(ExamModel).where(ExamModel.course_id == course_id).order_by(
+            *order_by(ExamModel, sort_by, direction)
+        )
 
         async with async_session_maker() as session:
             await get_owned(session, CourseModel, course_id, current_user, "creator_id")

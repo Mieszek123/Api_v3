@@ -61,13 +61,14 @@ async def test_full_application_flow(client):
 
     #role: tylko superuser
     async with TestSessionLocal() as session:
-        session.add(Role(id=1, name="teacher"))
+        session.add(Role(id=100, name="observer"))
         await session.commit()
-    assign_role = "mutation($u: UUID!) { assignRole(userId: $u, roleId: 1) }"
+    assign_role = "mutation($u: UUID!) { assignRole(userId: $u, roleId: 100) }"
     assert error(await gql(client, teacher, assign_role, u=ids["teacher"])) == "Forbidden"
     assert data(await gql(client, admin, assign_role, u=ids["teacher"]), "assignRole") is True
     assert error(await gql(client, admin, assign_role, u=ids["teacher"])) == "User or role not found, or role already assigned"
-    assert data(await gql(client, teacher, "{ me { roles { name } } }"), "me")["roles"] == [{"name": "teacher"}]
+    roles = data(await gql(client, teacher, "{ me { roles { name } } }"), "me")["roles"]
+    assert sorted(role["name"] for role in roles) == ["observer", "teacher"]
 
     #################
     # organizacja, kurs
@@ -212,7 +213,7 @@ async def test_full_application_flow(client):
     assert data(await gql(client, member, "{ myCourses { id } }"), "myCourses") == []
 
     counts = await row_counts()
-    leftovers = {table: n for table, n in counts.items() if n and table not in ("users", "user_profiles", "roles", "user_roles")}
+    leftovers = {table: n for table, n in counts.items() if n and table not in ("users", "user_profiles", "roles", "user_roles", "permissions", "role_permissions", "refresh_tokens")}
     assert leftovers == {}, leftovers
 
 
