@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.permissions import require_superuser
+from app.gql.auth import require_superuser
 from app.gql.types import LandingStatsType, ProgrammingLanguageType, TestimonialType, model_to_type
 from app.models import (
     Course as CourseModel,

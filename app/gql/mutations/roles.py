@@ -5,7 +5,8 @@ from sqlalchemy import delete
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.permissions import commit_or_error, require_superuser
+from app.gql.auth import require_superuser
+from app.gql.mutations.crud import commit_or_error
 from app.models import UserRole as UserRoleModel
 
 

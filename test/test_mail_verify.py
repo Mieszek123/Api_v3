@@ -3,6 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+import app.app
 import app.users
 from app.mail import Mail, send_mail
 
@@ -83,9 +84,20 @@ async def test_mail_backends(monkeypatch, caplog):
     assert "sekretny-token-123" not in caplog.text and "not sent" in caplog.text
 
     monkeypatch.setenv("MAIL_BACKEND", "console")
+    monkeypatch.setenv("MAIL_CONSOLE_ALLOWED", "1")
     await send_mail(mail)
     assert "sekretny-token-123" in caplog.text
 
-    monkeypatch.setenv("MAIL_BACKEND", "smtp-typo")
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["console", "smtp-typo"])  # console bez zgody
+async def test_bad_mail_backend_stops_startup_and_sending(monkeypatch, caplog, backend):
+    monkeypatch.setenv("MAIL_BACKEND", backend)
+    monkeypatch.delenv("MAIL_CONSOLE_ALLOWED", raising=False)
+
     with pytest.raises(RuntimeError):
-        await send_mail(mail)
+        async with app.app.app.router.lifespan_context(app.app.app):
+            pass
+    with pytest.raises(RuntimeError):
+        await send_mail(Mail(to="a@test.com", subject="Temat", body="sekretny-token-123"))
+    assert "sekretny-token-123" not in caplog.text

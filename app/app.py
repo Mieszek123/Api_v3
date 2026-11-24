@@ -1,8 +1,10 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 
 from app.db import User
+from app.mail import mail_backend
 from app.schemas import UserCreate, UserRead, UserUpdate
 from app.users import current_active_user, fastapi_users
 from app.routes import router
@@ -11,7 +13,13 @@ from app.auth_tokens import router as auth_tokens_router
 from app.rate_limit import auth_rate_limit
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    mail_backend()  # zła konfiguracja maili = brak startu, a nie 500 po zapisaniu konta
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.include_router(router)
 

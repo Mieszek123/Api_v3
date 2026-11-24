@@ -1,11 +1,12 @@
 import strawberry
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from strawberry.types import Info
 
+from app.access import check_org_access, in_organization
 from app.db import async_session_maker
-from app.gql.permissions import check_org_access, require_user
+from app.gql.auth import require_user
 from app.gql.queries.user import load_user_types
 from app.gql.sorting import OrganizationSort, SortDirection, order_by
 from app.gql.types import OrganizationType, UserType, model_to_type
@@ -25,12 +26,9 @@ class OrganizationQuery:
         """Organizacje, które user posiada albo do których należy."""
         current_user = require_user(info)
 
-        member_of = select(OrganizationMemberModel.organization_id).where(
-            OrganizationMemberModel.user_id == current_user.id
-        )
         query = (
             select(OrganizationModel)
-            .where(or_(OrganizationModel.owner_id == current_user.id, OrganizationModel.id.in_(member_of)))
+            .where(in_organization(current_user))
             .order_by(*order_by(OrganizationModel, sort_by, direction))
         )
 

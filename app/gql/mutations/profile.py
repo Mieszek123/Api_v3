@@ -3,7 +3,7 @@ import strawberry
 from strawberry.types import Info
 
 from app.db import async_session_maker
-from app.gql.permissions import commit_or_error
+from app.gql.mutations.crud import commit_or_error
 from app.gql.types import UserProfileInput, UserProfileType, profile_to_type
 from app.models import UserProfile as UserProfileModel
 

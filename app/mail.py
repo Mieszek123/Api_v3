@@ -1,9 +1,11 @@
 """Wysyłka maili z wymiennym backendem (env MAIL_BACKEND).
 
 - "none" (domyślnie): nic nie wysyła; w logu tylko adresat i temat, bez treści, bo treść zawiera token.
-- "console": wypisuje cały mail do logu. Tylko lokalnie: link z tokenem w logach = przejęcie konta.
+- "console": wypisuje cały mail do logu. Tylko lokalnie: link z tokenem w logach = przejęcie konta,
+  więc wymaga jawnej zgody MAIL_CONSOLE_ALLOWED=1 (nie ustawiać w CI ani na serwerze).
 
-Prawdziwy dostawca (SMTP / Resend / ...) to nowa gałąź w send_mail, reszta kodu się nie zmienia.
+Zła konfiguracja zatrzymuje start aplikacji (app/app.py) i deploy (ci/remote_contabo.sh), zanim ktoś założy konto.
+Prawdziwy dostawca (SMTP / Resend / ...) to nowa gałąź w mail_backend i send_mail, reszta kodu się nie zmienia.
 """
 
 import logging
@@ -27,15 +29,22 @@ def frontend_link(path: str, **params: str) -> str:
     return f"{base}{path}?{urlencode(params)}"
 
 
+def mail_backend() -> str:
+    """Nazwa backendu z env; RuntimeError, gdy jest nieznany albo console bez zgody."""
+    backend = os.getenv("MAIL_BACKEND", "none")
+    if backend not in ("none", "console"):
+        raise RuntimeError(f"Unknown MAIL_BACKEND: {backend}")
+    if backend == "console" and os.getenv("MAIL_CONSOLE_ALLOWED") != "1":
+        raise RuntimeError("MAIL_BACKEND=console logs account tokens; set MAIL_CONSOLE_ALLOWED=1 (local only)")
+    return backend
+
+
 async def send_mail(mail: Mail) -> None:
     # shortcut: wysyłka w trakcie żądania; przy prawdziwym dostawcy przenieść do BackgroundTasks / kolejki
-    backend = os.getenv("MAIL_BACKEND", "none")
-    if backend == "none":
+    if mail_backend() == "none":
         logger.info("Mail '%s' to %s not sent (MAIL_BACKEND=none)", mail.subject, mail.to)
-    elif backend == "console":
-        logger.warning("MAIL to=%s subject=%s\n%s", mail.to, mail.subject, mail.body)
     else:
-        raise RuntimeError(f"Unknown MAIL_BACKEND: {backend}")
+        logger.warning("MAIL to=%s subject=%s\n%s", mail.to, mail.subject, mail.body)
 
 
 def reset_password_mail(email: str, token: str) -> Mail:

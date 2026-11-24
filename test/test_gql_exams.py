@@ -1,6 +1,6 @@
 import pytest
 
-from test.test_gql_organizations_groups import CREATE_GROUP, CREATE_ORG, gql, gql_test_db, token_for, user_id  # noqa: F401
+from test.helpers import CREATE_GROUP, CREATE_ORG, gql, token_for, user_id
 
 
 CREATE_COURSE = """

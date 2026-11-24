@@ -1,11 +1,13 @@
 import strawberry
 import uuid
 
+from fastapi_users.db import SQLAlchemyUserDatabase
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from strawberry.types import Info
 
 from app.db import async_session_maker
+from app.gql.auth import require_superuser
 from app.gql.types import UserLoginDataType, UserType, model_to_type, profile_to_type, role_to_type
 from app.models import Role as RoleModel, User as UserModel
 
@@ -57,3 +59,12 @@ class UserQuery:
         if info.context["user"] is None:
             raise PermissionError("Not authenticated")
         return await get_user_type(id)
+
+    @strawberry.field
+    async def user_by_email(self, info: Info, email: str) -> UserType | None:
+        """Dla superusera: znajduje konto, któremu chce nadać lub odebrać rolę (assignRole / removeRole)."""
+        require_superuser(info)
+
+        async with async_session_maker() as session:
+            user = await SQLAlchemyUserDatabase(session, UserModel).get_by_email(email.strip())
+        return await get_user_type(user.id) if user else None

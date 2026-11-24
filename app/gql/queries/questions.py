@@ -4,8 +4,9 @@ import uuid
 from sqlalchemy import select
 from strawberry.types import Info
 
+from app.access import get_owned, owned_by
 from app.db import async_session_maker
-from app.gql.permissions import owned_question, require_user
+from app.gql.auth import require_user
 from app.gql.sorting import QuestionSort, SortDirection, order_by
 from app.gql.types import QuestionMediaType, QuestionOptionType, QuestionType, model_to_type
 from app.models import (
@@ -28,7 +29,7 @@ class QuestionQuery:
     ) -> list[QuestionType]:
         current_user = require_user(info)
 
-        query = select(QuestionModel).where(QuestionModel.creator_id == current_user.id)
+        query = select(QuestionModel).where(owned_by(QuestionModel, current_user))
         if not include_archived:
             query = query.where(QuestionModel.is_archived.is_(False))
         query = query.order_by(*order_by(QuestionModel, sort_by, direction))
@@ -43,7 +44,7 @@ class QuestionQuery:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            question = await owned_question(session, id, current_user)
+            question = await get_owned(session, QuestionModel, id, current_user)
 
         return model_to_type(QuestionType, question)
 
@@ -58,7 +59,7 @@ class QuestionQuery:
         )
 
         async with async_session_maker() as session:
-            await owned_question(session, question_id, current_user)
+            await get_owned(session, QuestionModel, question_id, current_user)
             options = await session.scalars(query)
 
         return [model_to_type(QuestionOptionType, option) for option in options]
@@ -74,7 +75,7 @@ class QuestionQuery:
         )
 
         async with async_session_maker() as session:
-            await owned_question(session, question_id, current_user)
+            await get_owned(session, QuestionModel, question_id, current_user)
             media = await session.scalars(query)
 
         return [model_to_type(QuestionMediaType, item) for item in media]

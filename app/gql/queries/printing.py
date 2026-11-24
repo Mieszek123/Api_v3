@@ -4,11 +4,12 @@ import uuid
 from sqlalchemy import select
 from strawberry.types import Info
 
+from app.access import get_owned
 from app.db import async_session_maker
-from app.gql.permissions import get_owned, owned_exam, require_user
+from app.gql.auth import require_user
 from app.gql.sorting import PrintingJobSort, SortDirection, order_by
 from app.gql.types import PrintingJobType, model_to_type
-from app.models import PrintingJob as PrintingJobModel
+from app.models import Exam as ExamModel, PrintingJob as PrintingJobModel
 
 
 @strawberry.type
@@ -26,7 +27,7 @@ class PrintingQuery:
         )
 
         async with async_session_maker() as session:
-            await owned_exam(session, exam_id, current_user)
+            await get_owned(session, ExamModel, exam_id, current_user)
             jobs = await session.scalars(query)
 
         return [model_to_type(PrintingJobType, job) for job in jobs]
@@ -36,6 +37,6 @@ class PrintingQuery:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            job = await get_owned(session, PrintingJobModel, id, current_user, "creator_id")
+            job = await get_owned(session, PrintingJobModel, id, current_user)
 
         return model_to_type(PrintingJobType, job)

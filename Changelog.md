@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Behavior change:** update/delete requires ownership **and** the role permission (before: ownership only); reads unchanged
+- `userByEmail` (superuser): find an account by e-mail, then `assignRole` / `removeRole`
+- **Behavior change:** printing job follows its exam (read/delete by exam owner) instead of the user who created it
+- `app/gql/permissions.py` split into `app/access.py`, `app/rbac.py`, `app/gql/auth.py`, `app/gql/validation.py`
+- `MAIL_BACKEND=console` needs `MAIL_CONSOLE_ALLOWED=1`; bad mail config stops app startup and deploy
+- **API change:** permissions renamed `*.create` -> `*.write` (migration `b3d7e1f40c92`)
+- Shared `update_resource` / `delete_resource` in `app/gql/mutations/crud.py`
+- Tests: every mutation must have an access gate (`test/test_access.py`); all migrations frozen by hash, teacher role must have every permission the code asks for; helpers in `test/helpers.py`
+
 ## 0.0.10
 
 - CI cleanup: Contabo logic in `ci/remote_contabo.sh`, SSH in `ci/ssh_setup.sh`

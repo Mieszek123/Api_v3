@@ -4,8 +4,9 @@ import uuid
 from sqlalchemy import select
 from strawberry.types import Info
 
+from app.access import check_org_access, owned_by, readable_course
 from app.db import async_session_maker
-from app.gql.permissions import check_org_access, readable_course, require_user
+from app.gql.auth import require_user
 from app.gql.sorting import CourseSort, SortDirection, order_by
 from app.gql.types import CourseType, LessonType, model_to_type
 from app.models import Course as CourseModel, Lesson as LessonModel
@@ -20,7 +21,7 @@ class CourseQuery:
         """Kursy utworzone przez usera."""
         current_user = require_user(info)
 
-        query = select(CourseModel).where(CourseModel.creator_id == current_user.id).order_by(
+        query = select(CourseModel).where(owned_by(CourseModel, current_user)).order_by(
             *order_by(CourseModel, sort_by, direction)
         )
 

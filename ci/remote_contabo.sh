@@ -53,6 +53,12 @@ run_migrate() {
     /app/.venv/bin/alembic upgrade head
 }
 
+# same rule the app enforces at startup, checked before migrating and before the old container is removed
+check_mail_backend() {
+  docker run --rm -e MAIL_BACKEND="${MAIL_BACKEND:-none}" "$TAG_COMMIT" \
+    /app/.venv/bin/python -c "from app.mail import mail_backend; mail_backend()"
+}
+
 run_api() {
   docker container rm -f "${OLD_API_IMAGE_NAME}-${CI_COMMIT_REF_NAME}" >/dev/null 2>&1 || true
   docker container rm -f "${IMAGE_NAME}-${CI_COMMIT_REF_NAME}" >/dev/null 2>&1 || true
@@ -77,6 +83,7 @@ case "$cmd" in
   migrate)
     docker_login
     pull_app
+    check_mail_backend
     ensure_network
     ensure_db
     wait_db
@@ -86,6 +93,7 @@ case "$cmd" in
     docker_login
     pull_app
     ensure_network
+    check_mail_backend
     run_api
     ;;
   *)

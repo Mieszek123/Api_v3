@@ -3,8 +3,10 @@ import uuid
 
 from strawberry.types import Info
 
+from app.access import get_or_forbidden
 from app.db import async_session_maker
-from app.gql.permissions import commit_or_error, get_or_forbidden, require_superuser
+from app.gql.auth import require_superuser
+from app.gql.mutations.crud import commit_or_error
 from app.gql.types import (
     ProgrammingLanguageType,
     TestimonialCreateInput,

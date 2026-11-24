@@ -13,7 +13,7 @@ from app.models import (
     User,
 )
 from test.conftest import TestSessionLocal
-from test.test_gql_organizations_groups import gql, gql_test_db, token_for, user_id  # noqa: F401
+from test.helpers import gql, token_for, user_id
 
 
 def data(response, name):

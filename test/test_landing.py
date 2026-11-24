@@ -4,17 +4,9 @@ import pytest
 
 from sqlalchemy import update
 
-from app.models import Question, User
+from app.models import Question
 from test.conftest import TestSessionLocal
-from test.test_gql_organizations_groups import CREATE_ORG, gql, gql_test_db, token_for  # noqa: F401
-
-
-async def admin_token(client):
-    token = await token_for(client, "admin@test.com", teacher=False)
-    async with TestSessionLocal() as session:
-        await session.execute(update(User).where(User.email == "admin@test.com").values(is_superuser=True))
-        await session.commit()
-    return token
+from test.helpers import CREATE_ORG, gql, make_superuser, token_for
 
 
 async def anonymous(client, query, **variables):
@@ -37,7 +29,7 @@ CREATE_LESSON = """mutation($c: UUID!, $t: String!, $p: Int!) {
 async def test_landing_stats_counts_public_data_without_login(client):
     assert ok(await anonymous(client, STATS), "landingStats") == {"languages": 0, "courses": 0, "lessons": 0, "tasks": 0}
 
-    admin = await admin_token(client)
+    admin = await make_superuser(client, "admin@test.com")
     teacher = await token_for(client, "teacher@test.com")
     python = ok(await gql(client, admin, "mutation { createProgrammingLanguage(name: \"Python\") { id name } }"), "createProgrammingLanguage")
     ok(await gql(client, admin, "mutation { createProgrammingLanguage(name: \"SQL\") { id } }"), "createProgrammingLanguage")
@@ -65,7 +57,7 @@ async def test_landing_stats_counts_public_data_without_login(client):
 
 @pytest.mark.asyncio
 async def test_testimonials_admin_only_and_public_sees_published(client):
-    admin = await admin_token(client)
+    admin = await make_superuser(client, "admin@test.com")
     teacher = await token_for(client, "teacher@test.com")
     create = """mutation($r: Int!, $pub: Boolean!) { createTestimonial(data: {rating: $r, title: "Super",
       content: "Polecam", authorName: "Jan", isPublished: $pub}) { id rating isPublished } }"""

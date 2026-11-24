@@ -6,7 +6,7 @@ from sqlalchemy import func, select, update
 
 from app.models import RefreshToken
 from test.conftest import TestSessionLocal
-from test.test_gql_organizations_groups import CREATE_GROUP, gql, gql_test_db, token_for, user_id  # noqa: F401
+from test.helpers import CREATE_GROUP, gql, token_for, user_id
 
 
 def names(response, field, key="name"):

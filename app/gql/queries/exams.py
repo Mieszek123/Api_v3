@@ -4,8 +4,9 @@ import uuid
 from sqlalchemy import select
 from strawberry.types import Info
 
+from app.access import get_owned, owned_by
 from app.db import async_session_maker
-from app.gql.permissions import get_owned, owned_exam, owned_exam_child, owned_pool_group, require_user
+from app.gql.auth import require_user
 from app.gql.sorting import ExamSort, SortDirection, order_by
 from app.gql.types import (
     AssignedExamType,
@@ -38,7 +39,7 @@ async def list_for_exam(type_cls, model, exam_id, current_user, *order_by):
     query = select(model).where(model.exam_id == exam_id).order_by(*order_by)
 
     async with async_session_maker() as session:
-        await owned_exam(session, exam_id, current_user)
+        await get_owned(session, ExamModel, exam_id, current_user)
         rows = await session.scalars(query)
 
     return [model_to_type(type_cls, row) for row in rows]
@@ -54,7 +55,7 @@ class ExamQuery:
     async def my_exams(self, info: Info, sort_by: ExamSort = ExamSort.CREATED_AT, direction: SortDirection = SortDirection.DESC) -> list[ExamType]:
         current_user = require_user(info)
 
-        query = select(ExamModel).where(ExamModel.creator_id == current_user.id).order_by(
+        query = select(ExamModel).where(owned_by(ExamModel, current_user)).order_by(
             *order_by(ExamModel, sort_by, direction)
         )
 
@@ -74,7 +75,7 @@ class ExamQuery:
         )
 
         async with async_session_maker() as session:
-            await get_owned(session, CourseModel, course_id, current_user, "creator_id")
+            await get_owned(session, CourseModel, course_id, current_user)
             exams = await session.scalars(query)
 
         return [model_to_type(ExamType, exam) for exam in exams]
@@ -84,7 +85,7 @@ class ExamQuery:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            exam = await owned_exam(session, id, current_user)
+            exam = await get_owned(session, ExamModel, id, current_user)
 
         return model_to_type(ExamType, exam)
 
@@ -128,7 +129,7 @@ class ExamQuery:
         )
 
         async with async_session_maker() as session:
-            await owned_exam_child(session, ExamPoolModel, pool_id, current_user)
+            await get_owned(session, ExamPoolModel, pool_id, current_user)
             groups = await session.scalars(query)
 
         return [model_to_type(ExamPoolGroupType, group) for group in groups]
@@ -144,7 +145,7 @@ class ExamQuery:
         )
 
         async with async_session_maker() as session:
-            await owned_pool_group(session, group_id, current_user)
+            await get_owned(session, ExamPoolGroupModel, group_id, current_user)
             questions = await session.scalars(query)
 
         return [model_to_type(PoolQuestionType, question) for question in questions]

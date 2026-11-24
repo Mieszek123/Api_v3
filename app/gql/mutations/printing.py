@@ -3,8 +3,10 @@ import uuid
 
 from strawberry.types import Info
 
+from app.access import get_manageable, get_or_forbidden
 from app.db import async_session_maker
-from app.gql.permissions import commit_or_error, get_or_forbidden, get_owned, require_user
+from app.gql.auth import require_user
+from app.gql.mutations.crud import commit_or_error, delete_resource
 from app.gql.types import PrintingJobCreateInput, PrintingJobType, model_to_type
 from app.models import (
     Exam as ExamModel,
@@ -20,7 +22,7 @@ class PrintingMutation:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            exam = await get_owned(session, ExamModel, data.exam_id, current_user, "creator_id")
+            exam = await get_manageable(session, ExamModel, data.exam_id, current_user)
             if not exam.allow_print:
                 raise ValueError("Printing is disabled for this exam")
             if data.exam_instance_id is not None:
@@ -37,11 +39,4 @@ class PrintingMutation:
 
     @strawberry.mutation
     async def delete_printing_job(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            job = await get_owned(session, PrintingJobModel, id, current_user, "creator_id")
-            await session.delete(job)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), PrintingJobModel, id)

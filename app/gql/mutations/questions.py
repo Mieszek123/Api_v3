@@ -4,16 +4,10 @@ import uuid
 from sqlalchemy import exists, select
 from strawberry.types import Info
 
+from app.access import get_manageable, require_create
 from app.db import async_session_maker
-from app.gql.permissions import (
-    QUESTION_CREATE,
-    commit_or_error,
-    owned_question,
-    owned_question_child,
-    require_min,
-    require_permission,
-    require_user,
-)
+from app.gql.auth import require_user
+from app.gql.mutations.crud import commit_or_error, delete_resource, update_resource
 from app.gql.types import (
     QuestionCreateInput,
     QuestionMediaCreateInput,
@@ -23,9 +17,9 @@ from app.gql.types import (
     QuestionOptionUpdateInput,
     QuestionType,
     QuestionUpdateInput,
-    apply_input,
     model_to_type,
 )
+from app.gql.validation import require_min
 from app.models import (
     ExamInstanceQuestion as ExamInstanceQuestionModel,
     Question as QuestionModel,
@@ -44,7 +38,7 @@ class QuestionMutation:
         question = QuestionModel(creator_id=current_user.id, **vars(data))
 
         async with async_session_maker() as session:
-            await require_permission(session, current_user, QUESTION_CREATE)
+            await require_create(session, current_user, QuestionModel)
             session.add(question)
             await commit_or_error(session, "Invalid question data")
             await session.refresh(question)
@@ -56,20 +50,14 @@ class QuestionMutation:
         current_user = require_user(info)
         require_min(data.max_score, 0, "maxScore")
 
-        async with async_session_maker() as session:
-            question = await owned_question(session, id, current_user)
-            apply_input(question, data)
-            await commit_or_error(session, "Required field is empty")
-            await session.refresh(question)
-
-        return model_to_type(QuestionType, question)
+        return await update_resource(current_user, QuestionModel, id, data, QuestionType, "Required field is empty")
 
     @strawberry.mutation
     async def delete_question(self, info: Info, id: uuid.UUID) -> bool:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            question = await owned_question(session, id, current_user)
+            question = await get_manageable(session, QuestionModel, id, current_user)
             # FK z exam_instance_questions ma CASCADE: usunięcie skasowałoby odpowiedzi studentów
             used = await session.scalar(
                 select(exists().where(ExamInstanceQuestionModel.question_id == id))
@@ -89,7 +77,7 @@ class QuestionMutation:
         require_min(data.position, 0, "position")
 
         async with async_session_maker() as session:
-            await owned_question(session, question_id, current_user)
+            await get_manageable(session, QuestionModel, question_id, current_user)
             option = QuestionOptionModel(question_id=question_id, **vars(data))
             session.add(option)
             await commit_or_error(session, "Invalid option data")
@@ -104,24 +92,11 @@ class QuestionMutation:
         current_user = require_user(info)
         require_min(data.position, 0, "position")
 
-        async with async_session_maker() as session:
-            option = await owned_question_child(session, QuestionOptionModel, id, current_user)
-            apply_input(option, data)
-            await commit_or_error(session, "Required field is empty")
-            await session.refresh(option)
-
-        return model_to_type(QuestionOptionType, option)
+        return await update_resource(current_user, QuestionOptionModel, id, data, QuestionOptionType, "Required field is empty")
 
     @strawberry.mutation
     async def delete_question_option(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            option = await owned_question_child(session, QuestionOptionModel, id, current_user)
-            await session.delete(option)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), QuestionOptionModel, id)
 
     @strawberry.mutation
     async def add_question_media(
@@ -131,7 +106,7 @@ class QuestionMutation:
         require_min(data.position, 0, "position")
 
         async with async_session_maker() as session:
-            await owned_question(session, question_id, current_user)
+            await get_manageable(session, QuestionModel, question_id, current_user)
             media = QuestionMediaModel(question_id=question_id, **vars(data))
             session.add(media)
             await commit_or_error(session, "Invalid media data")
@@ -141,11 +116,4 @@ class QuestionMutation:
 
     @strawberry.mutation
     async def delete_question_media(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            media = await owned_question_child(session, QuestionMediaModel, id, current_user)
-            await session.delete(media)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), QuestionMediaModel, id)

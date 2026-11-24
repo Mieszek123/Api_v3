@@ -32,6 +32,8 @@ Backend API for the **egzaminy** / Testforge platform (courses, exams, questions
 │   ├── users.py            # fastapi-users auth backend
 │   ├── schemas.py
 │   ├── routes.py
+│   ├── access.py           # access model: resources, owners, read/write rules
+│   ├── rbac.py             # permission names + role check
 │   ├── models/
 │   └── gql/
 ├── test/
@@ -73,7 +75,8 @@ Stages: **build** → **test** → **migrate** → **deploy** → **docs**; **cl
 ### Migrations
 
 - Revisions live in `alembic/versions/` as real DDL (`op.create_table`), not `metadata.create_all`
-- Current head: `873df25614ea` (same id as first deploy stamp — already-applied prod DBs stay stamped)
+- Released revisions are frozen: never edit them (incl. `873df25614ea` and the RBAC seed `c4f1a2b9d7e3`), add a new revision; `test/test_migrations.py` enforces it by hash (every revision must be listed there)
+- Permission names live in `app/rbac.py`; changing them needs a new revision (test compares DB with code)
 - New model changes: `uv run alembic revision --autogenerate -m "..."` then review + `upgrade head`
 - Do **not** rotate `SECRET` casually — invalidates all JWTs and reset/verify tokens
 
@@ -96,7 +99,7 @@ Production containers:
 | `RESET_SECRET` | tokeny resetu hasła |
 | `VERIFY_SECRET` | tokeny weryfikacji maila |
 | `FORWARDED_ALLOW_IPS` | IP reverse proxy, któremu uvicorn ufa w `X-Forwarded-For` (domyślnie `127.0.0.1`) |
-| `MAIL_BACKEND` | `none` (domyślnie, nic nie wysyła) / `console` (tylko lokalnie, loguje treść z tokenem) |
+| `MAIL_BACKEND` | `none` (domyślnie, nic nie wysyła) / `console` (tylko lokalnie, loguje treść z tokenem; wymaga `MAIL_CONSOLE_ALLOWED=1`, inaczej aplikacja nie startuje, a deploy się zatrzymuje) |
 | `FRONTEND_URL` | baza linków w mailach (reset hasła, weryfikacja), domyślnie `https://testforge.pl` |
 | `REQUIRE_VERIFIED_EMAIL` | `1` = logowanie wymaga potwierdzonego maila; domyślnie `0` |
 | `POSTGRES_PASSWORD` | masked; URL-safe preferred |

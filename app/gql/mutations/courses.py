@@ -3,17 +3,10 @@ import uuid
 
 from strawberry.types import Info
 
+from app.access import check_org_access, get_manageable, require_create
 from app.db import async_session_maker
-from app.gql.permissions import (
-    COURSE_CREATE,
-    check_org_access,
-    commit_or_error,
-    get_owned,
-    owned_lesson,
-    require_min,
-    require_permission,
-    require_user,
-)
+from app.gql.auth import require_user
+from app.gql.mutations.crud import commit_or_error, delete_resource, update_resource
 from app.gql.types import (
     CourseCreateInput,
     CourseType,
@@ -21,9 +14,9 @@ from app.gql.types import (
     LessonCreateInput,
     LessonType,
     LessonUpdateInput,
-    apply_input,
     model_to_type,
 )
+from app.gql.validation import require_min
 from app.models import Course as CourseModel, Lesson as LessonModel
 
 
@@ -35,7 +28,7 @@ class CourseMutation:
         require_min(data.price, 0, "price")
 
         async with async_session_maker() as session:
-            await require_permission(session, current_user, COURSE_CREATE)
+            await require_create(session, current_user, CourseModel)
             await check_org_access(session, data.organization_id, current_user)
             course = CourseModel(creator_id=current_user.id, **vars(data))
             session.add(course)
@@ -49,24 +42,11 @@ class CourseMutation:
         current_user = require_user(info)
         require_min(data.price, 0, "price")
 
-        async with async_session_maker() as session:
-            course = await get_owned(session, CourseModel, id, current_user, "creator_id")
-            apply_input(course, data)
-            await commit_or_error(session, "Invalid course data")
-            await session.refresh(course)
-
-        return model_to_type(CourseType, course)
+        return await update_resource(current_user, CourseModel, id, data, CourseType, "Invalid course data")
 
     @strawberry.mutation
     async def delete_course(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            course = await get_owned(session, CourseModel, id, current_user, "creator_id")
-            await session.delete(course)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), CourseModel, id)
 
     #################
     # lessons
@@ -78,7 +58,7 @@ class CourseMutation:
         require_min(data.position, 0, "position")
 
         async with async_session_maker() as session:
-            await get_owned(session, CourseModel, course_id, current_user, "creator_id")
+            await get_manageable(session, CourseModel, course_id, current_user)
             lesson = LessonModel(course_id=course_id, **vars(data))
             session.add(lesson)
             await commit_or_error(session, "Invalid lesson data")
@@ -91,21 +71,8 @@ class CourseMutation:
         current_user = require_user(info)
         require_min(data.position, 0, "position")
 
-        async with async_session_maker() as session:
-            lesson = await owned_lesson(session, id, current_user)
-            apply_input(lesson, data)
-            await commit_or_error(session, "Invalid lesson data")
-            await session.refresh(lesson)
-
-        return model_to_type(LessonType, lesson)
+        return await update_resource(current_user, LessonModel, id, data, LessonType, "Invalid lesson data")
 
     @strawberry.mutation
     async def delete_lesson(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            lesson = await owned_lesson(session, id, current_user)
-            await session.delete(lesson)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), LessonModel, id)

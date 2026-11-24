@@ -5,7 +5,7 @@ from datetime import datetime
 
 from strawberry.permission import PermissionExtension
 
-from app.gql.permissions import IsSelfOrSuperuser
+from app.gql.auth import IsSelfOrSuperuser
 from app.gql.types.profile import UserProfileType
 from app.gql.types.roles import RoleType
 

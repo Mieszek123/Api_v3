@@ -1,5 +1,6 @@
 import asyncio
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,9 @@ os.environ.setdefault(
     "DATABASE_URL",
     "postgresql+asyncpg://app:app@localhost:5432/api_test",
 )
+
+# .env dewelopera może mieć console; testy nie zależą od niego
+os.environ["MAIL_BACKEND"] = "none"
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -86,3 +90,11 @@ async def client():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+
+
+# resolvery GraphQL biorą sesję z app.db, nie z dependency, więc podmieniamy ją na testową bazę
+@pytest.fixture(autouse=True)
+def gql_test_db(monkeypatch):
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app.gql") and hasattr(module, "async_session_maker"):
+            monkeypatch.setattr(module, "async_session_maker", TestSessionLocal)

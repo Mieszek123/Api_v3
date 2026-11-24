@@ -5,22 +5,10 @@ import uuid
 from sqlalchemy import exists, select
 from strawberry.types import Info
 
+from app.access import get_manageable, get_owned, require_create
 from app.db import async_session_maker
-from app.gql.permissions import (
-    EXAM_CREATE,
-    check_course,
-    check_question,
-    commit_or_error,
-    get_or_forbidden,
-    get_owned,
-    owned_exam,
-    owned_exam_child,
-    owned_pool_group,
-    require_aware,
-    require_min,
-    require_permission,
-    require_user,
-)
+from app.gql.auth import require_user
+from app.gql.mutations.crud import commit_or_error, delete_resource, update_resource
 from app.gql.types import (
     ExamAccessCodeInput,
     ExamAccessCodeType,
@@ -40,7 +28,9 @@ from app.gql.types import (
     apply_input,
     model_to_type,
 )
+from app.gql.validation import require_aware, require_min
 from app.models import (
+    Course as CourseModel,
     Exam as ExamModel,
     ExamAccessCode as ExamAccessCodeModel,
     ExamGroup as ExamGroupModel,
@@ -48,6 +38,7 @@ from app.models import (
     ExamPoolGroup as ExamPoolGroupModel,
     ExamQuestion as ExamQuestionModel,
     PoolQuestion as PoolQuestionModel,
+    Question as QuestionModel,
     StudentGroup as StudentGroupModel,
 )
 
@@ -64,8 +55,9 @@ class ExamMutation:
         require_min(data.time_limit_seconds, 1, "timeLimitSeconds")
 
         async with async_session_maker() as session:
-            await require_permission(session, current_user, EXAM_CREATE)
-            await check_course(session, data.course_id, current_user)
+            await require_create(session, current_user, ExamModel)
+            if data.course_id:
+                await get_owned(session, CourseModel, data.course_id, current_user)
             exam = ExamModel(creator_id=current_user.id, **vars(data))
             session.add(exam)
             await commit_or_error(session, "Invalid exam data")
@@ -79,9 +71,9 @@ class ExamMutation:
         require_min(data.time_limit_seconds, 1, "timeLimitSeconds")
 
         async with async_session_maker() as session:
-            exam = await owned_exam(session, id, current_user)
-            if data.course_id is not strawberry.UNSET:
-                await check_course(session, data.course_id, current_user)
+            exam = await get_manageable(session, ExamModel, id, current_user)
+            if data.course_id:  # UNSET i None (odpięcie od kursu) są fałszywe
+                await get_owned(session, CourseModel, data.course_id, current_user)
             apply_input(exam, data)
             await commit_or_error(session, "Required field is empty")
             await session.refresh(exam)
@@ -90,14 +82,7 @@ class ExamMutation:
 
     @strawberry.mutation
     async def delete_exam(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            exam = await owned_exam(session, id, current_user)
-            await session.delete(exam)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), ExamModel, id)
 
     #################
     # exam questions
@@ -111,8 +96,8 @@ class ExamMutation:
         require_min(position, 0, "position")
 
         async with async_session_maker() as session:
-            await owned_exam(session, exam_id, current_user)
-            await check_question(session, question_id, current_user)
+            await get_manageable(session, ExamModel, exam_id, current_user)
+            await get_owned(session, QuestionModel, question_id, current_user)
             duplicate = await session.scalar(
                 select(
                     exists().where(
@@ -138,24 +123,11 @@ class ExamMutation:
         current_user = require_user(info)
         require_min(data.position, 0, "position")
 
-        async with async_session_maker() as session:
-            exam_question = await owned_exam_child(session, ExamQuestionModel, id, current_user)
-            apply_input(exam_question, data)
-            await commit_or_error(session, "Required field is empty")
-            await session.refresh(exam_question)
-
-        return model_to_type(ExamQuestionType, exam_question)
+        return await update_resource(current_user, ExamQuestionModel, id, data, ExamQuestionType, "Required field is empty")
 
     @strawberry.mutation
     async def remove_exam_question(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            exam_question = await owned_exam_child(session, ExamQuestionModel, id, current_user)
-            await session.delete(exam_question)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), ExamQuestionModel, id)
 
     #################
     # exam <-> student group
@@ -172,7 +144,7 @@ class ExamMutation:
             raise ValueError("availableFrom must be before availableUntil")
 
         async with async_session_maker() as session:
-            await owned_exam(session, exam_id, current_user)
+            await get_manageable(session, ExamModel, exam_id, current_user)
             await get_owned(session, StudentGroupModel, group_id, current_user)
             assignment = await session.get(ExamGroupModel, (exam_id, group_id))
             if assignment is None:
@@ -190,7 +162,7 @@ class ExamMutation:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            await owned_exam(session, exam_id, current_user)
+            await get_manageable(session, ExamModel, exam_id, current_user)
             assignment = await session.get(ExamGroupModel, (exam_id, group_id))
             if assignment is None:
                 return False
@@ -212,7 +184,7 @@ class ExamMutation:
         require_aware(data.expires_at)
 
         async with async_session_maker() as session:
-            await owned_exam(session, exam_id, current_user)
+            await get_manageable(session, ExamModel, exam_id, current_user)
             code = ExamAccessCodeModel(
                 exam_id=exam_id,
                 creator_id=current_user.id,
@@ -227,14 +199,7 @@ class ExamMutation:
 
     @strawberry.mutation
     async def delete_exam_access_code(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            code = await owned_exam_child(session, ExamAccessCodeModel, id, current_user)
-            await session.delete(code)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), ExamAccessCodeModel, id)
 
     #################
     # pools
@@ -245,7 +210,7 @@ class ExamMutation:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            await owned_exam(session, exam_id, current_user)
+            await get_manageable(session, ExamModel, exam_id, current_user)
             pool = ExamPoolModel(exam_id=exam_id, **vars(data))
             session.add(pool)
             await commit_or_error(session, "Invalid pool data")
@@ -257,24 +222,11 @@ class ExamMutation:
     async def update_exam_pool(self, info: Info, id: uuid.UUID, data: ExamPoolUpdateInput) -> ExamPoolType:
         current_user = require_user(info)
 
-        async with async_session_maker() as session:
-            pool = await owned_exam_child(session, ExamPoolModel, id, current_user)
-            apply_input(pool, data)
-            await commit_or_error(session, "Required field is empty")
-            await session.refresh(pool)
-
-        return model_to_type(ExamPoolType, pool)
+        return await update_resource(current_user, ExamPoolModel, id, data, ExamPoolType, "Required field is empty")
 
     @strawberry.mutation
     async def delete_exam_pool(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            pool = await owned_exam_child(session, ExamPoolModel, id, current_user)
-            await session.delete(pool)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), ExamPoolModel, id)
 
     @strawberry.mutation
     async def create_exam_pool_group(
@@ -284,7 +236,7 @@ class ExamMutation:
         require_min(pick_count, 1, "pickCount")
 
         async with async_session_maker() as session:
-            await owned_exam_child(session, ExamPoolModel, pool_id, current_user)
+            await get_manageable(session, ExamPoolModel, pool_id, current_user)
             group = ExamPoolGroupModel(pool_id=pool_id, group_name=group_name, pick_count=pick_count)
             session.add(group)
             await commit_or_error(session, "Invalid pool group data")
@@ -299,24 +251,11 @@ class ExamMutation:
         current_user = require_user(info)
         require_min(data.pick_count, 1, "pickCount")
 
-        async with async_session_maker() as session:
-            group = await owned_pool_group(session, id, current_user)
-            apply_input(group, data)
-            await commit_or_error(session, "Required field is empty")
-            await session.refresh(group)
-
-        return model_to_type(ExamPoolGroupType, group)
+        return await update_resource(current_user, ExamPoolGroupModel, id, data, ExamPoolGroupType, "Required field is empty")
 
     @strawberry.mutation
     async def delete_exam_pool_group(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            group = await owned_pool_group(session, id, current_user)
-            await session.delete(group)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), ExamPoolGroupModel, id)
 
     @strawberry.mutation
     async def add_pool_question(
@@ -325,8 +264,8 @@ class ExamMutation:
         current_user = require_user(info)
 
         async with async_session_maker() as session:
-            await owned_pool_group(session, group_id, current_user)
-            await check_question(session, question_id, current_user)
+            await get_manageable(session, ExamPoolGroupModel, group_id, current_user)
+            await get_owned(session, QuestionModel, question_id, current_user)
             duplicate = await session.scalar(
                 select(
                     exists().where(PoolQuestionModel.group_id == group_id, PoolQuestionModel.question_id == question_id)
@@ -343,12 +282,4 @@ class ExamMutation:
 
     @strawberry.mutation
     async def remove_pool_question(self, info: Info, id: uuid.UUID) -> bool:
-        current_user = require_user(info)
-
-        async with async_session_maker() as session:
-            pool_question = await get_or_forbidden(session, PoolQuestionModel, id)
-            await owned_pool_group(session, pool_question.group_id, current_user)
-            await session.delete(pool_question)
-            await session.commit()
-
-        return True
+        return await delete_resource(require_user(info), PoolQuestionModel, id)

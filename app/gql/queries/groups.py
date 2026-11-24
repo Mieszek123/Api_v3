@@ -4,8 +4,9 @@ import uuid
 from sqlalchemy import select
 from strawberry.types import Info
 
+from app.access import get_owned, owned_by
 from app.db import async_session_maker
-from app.gql.permissions import get_owned, require_user
+from app.gql.auth import require_user
 from app.gql.queries.user import load_user_types
 from app.gql.sorting import SortDirection, StudentGroupSort, order_by
 from app.gql.types import StudentGroupType, UserType, model_to_type
@@ -23,7 +24,7 @@ class StudentGroupQuery:
 
         query = (
             select(StudentGroupModel)
-            .where(StudentGroupModel.owner_id == current_user.id)
+            .where(owned_by(StudentGroupModel, current_user))
             .order_by(*order_by(StudentGroupModel, sort_by, direction))
         )
 
