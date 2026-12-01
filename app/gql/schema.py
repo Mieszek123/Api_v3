@@ -1,11 +1,14 @@
+import hmac
 import os
 
 import strawberry
 
-from fastapi import Depends
+from fastapi import Depends, Request
+from sqlalchemy import select
 from strawberry.extensions import MaskErrors, MaxAliasesLimiter, MaxTokensLimiter, QueryDepthLimiter
 from strawberry.fastapi import GraphQLRouter
 
+from app.db import async_session_maker
 from app.gql.mutations import Mutation
 from app.gql.queries import Query
 from app.models import User as UserModel
@@ -13,8 +16,21 @@ from app.users import fastapi_users
 
 optional_user = fastapi_users.current_user(active=True, optional=True)
 
+# konto, w imieniu którego działa ADMIN_API_TOKEN; zakładane ręcznie (rejestracja + is_superuser w bazie)
+SERVICE_ADMIN_EMAIL = "api-admin@testforge.pl"
 
-async def get_context(user: UserModel | None = Depends(optional_user)):
+
+async def get_context(request: Request, user: UserModel | None = Depends(optional_user)):
+    # ADMIN_API_TOKEN (zmienna z GitLaba) = stały token admina bez logowania; brak zmiennej = wyłączone.
+    # Nie wygasa: wyciek = zmienić zmienną i zrobić redeploy.
+    token = os.environ.get("ADMIN_API_TOKEN")
+    if user is None and token and hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {token}"):
+        async with async_session_maker() as session:
+            user = await session.scalar(
+                select(UserModel).where(
+                    UserModel.email == SERVICE_ADMIN_EMAIL, UserModel.is_superuser, UserModel.is_active
+                )
+            )
     return {"user": user}
 
 

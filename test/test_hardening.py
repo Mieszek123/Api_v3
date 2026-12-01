@@ -6,7 +6,7 @@ from sqlalchemy import func, select, update
 
 from app.models import RefreshToken
 from test.conftest import TestSessionLocal
-from test.helpers import CREATE_GROUP, gql, token_for, user_id
+from test.helpers import CREATE_GROUP, gql, make_superuser, token_for, user_id
 
 
 def names(response, field, key="name"):
@@ -92,3 +92,21 @@ async def test_login_deletes_own_expired_refresh_tokens(client):
         rows = (await session.execute(select(RefreshToken.expires_at > func.now()))).scalars().all()
     # a@: stary wygasły usunięty, został nowy; b@: jego wygasły zostaje (nie logował się)
     assert sorted(rows) == [False, True]
+
+
+@pytest.mark.asyncio
+async def test_admin_api_token(client, monkeypatch):
+    from app.gql.schema import SERVICE_ADMIN_EMAIL
+
+    me = "{ me { email } }"
+    # bez zmiennej token nic nie daje
+    assert (await gql(client, "admin-token", me))["data"]["me"] is None
+
+    monkeypatch.setenv("ADMIN_API_TOKEN", "admin-token")
+    # konto serwisowe jeszcze nie jest superuserem: token nie działa
+    await token_for(client, SERVICE_ADMIN_EMAIL, teacher=False)
+    assert (await gql(client, "admin-token", me))["data"]["me"] is None
+
+    await make_superuser(client, SERVICE_ADMIN_EMAIL)
+    assert (await gql(client, "admin-token", me))["data"]["me"] == {"email": SERVICE_ADMIN_EMAIL}
+    assert (await gql(client, "wrong-token", me))["data"]["me"] is None
